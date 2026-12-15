@@ -22,10 +22,10 @@ class MainActivity : ComponentActivity() {
             FirewallApplicationTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     HomePresentation(
-                        modifier = Modifier.padding(innerPadding)
+                        modifier = Modifier.padding(innerPadding),
+                        application = this.application
                     )
                 }
-
             }
         }
     }
