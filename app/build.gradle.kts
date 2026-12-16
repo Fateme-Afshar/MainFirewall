@@ -38,6 +38,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.compose.runtime)
+    implementation(libs.androidx.compose.runtime.saveable)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.koin.android)
