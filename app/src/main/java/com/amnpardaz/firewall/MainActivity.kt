@@ -1,7 +1,9 @@
 package com.amnpardaz.firewall
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -26,14 +28,16 @@ import androidx.core.app.ActivityCompat
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
 import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
 import com.amnpardaz.firewall.features.firewall_management.presentation.FirewallManagementPresentation
-import com.amnpardaz.firewall.features.splash_screen.presentation.SplashScreenPresentation
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListPresentation
 import dagger.hilt.android.AndroidEntryPoint
+import android.os.Process
 
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private var showNotificationDialog by mutableStateOf(false)
-    private var vpnIsClosed by mutableStateOf(false)
+    private var showUsageDialog by mutableStateOf(false)
+
     private val notificationPermissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -66,7 +70,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startFireWall(this.application)
+        //startFireWall(this.application)
+        requestUsagePermission(this)
         checkNotificationPermission()
         enableEdgeToEdge()
 
@@ -77,16 +82,33 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize()
                 ) { innerPadding ->
 
-                    SplashScreenPresentation(
-
+                    AppListPresentation(
+                        modifier = Modifier.padding(innerPadding),
+                        application = this.application,
                     )
 
                     if (showNotificationDialog) {
                         DialogNotGrantedNotificationPermission()
                     }
+                    if (showUsageDialog) {
+                        UsageAccessDialog(
+                            onGrantPermission = {
+                                showUsageDialog = false
+                                openUsageAccessSettings(this)
+                            },
+                            onDismiss = {
+                                showUsageDialog = false
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+
+    fun openUsageAccessSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        context.startActivity(intent)
     }
 
     fun startFireWall(application: Application) {
@@ -146,4 +168,66 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    @Composable
+    fun UsageAccessDialog(
+        onGrantPermission: () -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Text("Usage Access Required")
+            },
+            text = {
+                Text(
+                    "To monitor network usage for installed applications, " +
+                            "Firewall needs Usage Access permission. " +
+                            "Please enable it in your device settings."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onGrantPermission
+                ) {
+                    Text("Grant Permission")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismiss
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    fun requestUsagePermission(context: Context) {
+        if (!hasUsageStatsPermission(context)) {
+            val intent = Intent(
+                Settings.ACTION_USAGE_ACCESS_SETTINGS
+            )
+
+            context.startActivity(intent)
+        }
+    }
+
+    fun hasUsageStatsPermission(context: Context): Boolean {
+        val appOps = context.getSystemService(
+            Context.APP_OPS_SERVICE
+        ) as AppOpsManager
+
+        val mode = appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            context.packageName
+        )
+
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showUsageDialog = !hasUsageStatsPermission(this)
+    }
 }

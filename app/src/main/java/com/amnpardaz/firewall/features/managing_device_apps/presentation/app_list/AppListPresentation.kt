@@ -63,54 +63,6 @@ import kotlin.collections.take
 
 @SuppressLint("ViewModelConstructorInComposable")
 @Composable
-        /*fun AppListPresentation(modifier: Modifier = Modifier, application: Application) {
-            val FIREWALL_REQUEST_OK = 0
-            var isEnable by remember { mutableStateOf(false) }
-            val vpnLuncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.StartActivityForResult()
-            ) { result ->
-                if (result.resultCode == FIREWALL_REQUEST_OK) {
-                    isEnable = true
-                }
-            }
-
-            val intent = VpnService.prepare(application)
-            if (intent != null) {
-                vpnLuncher.launch(intent)
-            } else {
-                isEnable = true
-                startFireWall(application)
-            }
-            val viewModel = AppListViewModel(application)
-            viewModel.getAllInstalledApp()
-            val apps by viewModel.appInfoListState.collectAsStateWithLifecycle()
-
-            LazyColumn {
-                items(apps) { app ->
-                    AppUsageItem(
-                        app,
-                        onWifiChange = {
-                            val intent = Intent(application, FirewallVpnService::class.java).apply {
-                                action = FirewallVpnService.ACTION_UPDATE_APPS
-                                putExtra(FirewallVpnService.EXTRA_PACKAGES, app.packageName)
-                            }
-
-                            application.startService(intent)
-                        },
-                        onMobileChange = {
-                            val intent = Intent(application, FirewallVpnService::class.java).apply {
-                                action = FirewallVpnService.ACTION_UPDATE_APPS
-                                putExtra(FirewallVpnService.EXTRA_PACKAGES, app.packageName)
-                            }
-
-                            application.startService(intent)
-                        }
-                    )
-                }
-            }
-        }*/
-//
-
 fun AppListPresentation(
     modifier: Modifier = Modifier,
     application: Application,

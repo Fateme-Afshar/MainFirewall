@@ -30,23 +30,30 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
     fun getAllInstalledApp() {
         viewModelScope.launch(Dispatchers.IO) {
             val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
-            val appInfoList: List<AppInformationModel> = apps.mapNotNull {
-                if (it.applicationInfo == null) return@mapNotNull null
+            try {
+                val appInfoList: List<AppInformationModel> = apps.mapNotNull {
+                    if (it.applicationInfo == null) return@mapNotNull null
 
-                val totalInternetUsage = getAppNetworkUsage(application, it.packageName)
+                    val totalInternetUsage = getAppNetworkUsage(application, it.packageName)
 
-                AppInformationModel(
-                    appName = packageManager.getApplicationLabel(it.applicationInfo!!).toString(),
-                    packageName = it.packageName,
-                    totalInternetUsage = totalInternetUsage,
-                    internetUsageAfterFirewall = 0,
-                    icon = packageManager.getApplicationIcon(it.applicationInfo!!),
-                    mobileDataAllowed = false,
-                    wifiAllowed = false,
-                )
+                    AppInformationModel(
+                        appName = packageManager.getApplicationLabel(it.applicationInfo!!)
+                            .toString(),
+                        packageName = it.packageName,
+                        totalInternetUsage = totalInternetUsage,
+                        internetUsageAfterFirewall = 0,
+                        icon = packageManager.getApplicationIcon(it.applicationInfo!!),
+                        mobileDataAllowed = false,
+                        wifiAllowed = false,
+                    )
+                }
+
+                _appInfoList.value = appInfoList
+            } catch (e: Exception) {
+
             }
 
-            _appInfoList.value = appInfoList
+
         }
     }
 
