@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
 
 android {
@@ -40,7 +41,9 @@ android {
 dependencies {
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.compose.runtime.saveable)
+    implementation(libs.androidx.material3)
     implementation(libs.hilt.android)
+    implementation(libs.androidx.datastore.preferences.core)
     ksp(libs.hilt.compiler)
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)

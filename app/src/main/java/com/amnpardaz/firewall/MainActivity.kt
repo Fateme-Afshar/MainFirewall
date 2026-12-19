@@ -15,7 +15,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
 import com.amnpardaz.firewall.features.home.presentation.HomePresentation
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListPresentation
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,7 +28,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FirewallApplicationTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    HomePresentation(
+                    AppListPresentation(
                         modifier = Modifier.padding(innerPadding),
                         application = this.application
                     )

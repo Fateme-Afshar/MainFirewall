@@ -1,0 +1,129 @@
+package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list
+
+import android.os.Process
+import android.annotation.SuppressLint
+import android.app.AppOpsManager
+import android.app.Application
+import android.app.usage.NetworkStats
+import android.app.usage.NetworkStatsManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.application
+import androidx.lifecycle.viewModelScope
+import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+
+class AppListViewModel(application: Application) : AndroidViewModel(application) {
+    private val packageManager = application.packageManager
+    private val _appInfoList = MutableStateFlow<List<AppInformationModel>>(emptyList())
+    val appInfoListState: StateFlow<List<AppInformationModel>> = _appInfoList.asStateFlow()
+
+
+    @SuppressLint("QueryPermissionsNeeded")
+    fun getAllInstalledApp() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
+            val appInfoList: List<AppInformationModel> = apps.mapNotNull {
+                if (it.applicationInfo == null) return@mapNotNull null
+
+                val totalInternetUsage = getAppNetworkUsage(application, it.packageName)
+
+                AppInformationModel(
+                    appName = packageManager.getApplicationLabel(it.applicationInfo!!).toString(),
+                    packageName = it.packageName,
+                    totalInternetUsage = totalInternetUsage,
+                    internetUsageAfterFirewall = 0,
+                    icon = packageManager.getApplicationIcon(it.applicationInfo!!),
+                    mobileDataAllowed = false,
+                    wifiAllowed = false,
+                )
+            }
+
+            _appInfoList.value = appInfoList
+        }
+    }
+
+    @SuppressLint("ServiceCast")
+    fun getAppNetworkUsage(
+        context: Context,
+        packageName: String
+    ): Long {
+
+        val packageManager = context.packageManager
+
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val appInfo = packageManager.getApplicationInfo(packageName, 0)
+
+        val startTime = packageInfo.firstInstallTime
+
+        val endTime = System.currentTimeMillis()
+
+        val uid = appInfo.uid
+
+        val manager = context.getSystemService(
+            Context.NETWORK_STATS_SERVICE
+        ) as NetworkStatsManager
+
+        var download = 0L
+        var upload = 0L
+
+        val mobileDataSate = manager.queryDetailsForUid(
+            ConnectivityManager.TYPE_MOBILE,
+            null,
+            startTime,
+            endTime,
+            uid
+        )
+
+        val wifiState = manager.queryDetailsForUid(
+            ConnectivityManager.TYPE_WIFI,
+            null,
+            startTime,
+            endTime,
+            uid
+        )
+
+        val bucket = NetworkStats.Bucket()
+
+        mobileDataSate.use { stats ->
+            while (stats.hasNextBucket()) {
+                stats.getNextBucket(bucket)
+
+                download += bucket.rxBytes
+                upload += bucket.txBytes
+            }
+        }
+
+        wifiState.use { stats ->
+            while (stats.hasNextBucket()) {
+                stats.getNextBucket(bucket)
+
+                download += bucket.rxBytes
+                upload += bucket.txBytes
+            }
+        }
+
+        return download + upload
+    }
+
+    fun hasUsagePermission(context: Context): Boolean {
+        val appOps = context.getSystemService(
+            Context.APP_OPS_SERVICE
+        ) as AppOpsManager
+
+        val mode = appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            context.packageName
+        )
+
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+}
