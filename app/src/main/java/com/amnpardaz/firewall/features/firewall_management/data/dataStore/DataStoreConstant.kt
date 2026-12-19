@@ -1,4 +1,4 @@
-package com.amnpardaz.firewall.features.home.data.dataStore
+package com.amnpardaz.firewall.features.firewall_management.data.dataStore
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 

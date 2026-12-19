@@ -1,9 +1,9 @@
-package com.amnpardaz.firewall.features.home.data.repository
+package com.amnpardaz.firewall.features.firewall_management.data.repository
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import com.amnpardaz.firewall.features.home.data.dataStore.DataStoreConstant
-import com.amnpardaz.firewall.features.home.domain.repositories.FirewallRepository
+import com.amnpardaz.firewall.features.firewall_management.data.dataStore.DataStoreConstant
+import com.amnpardaz.firewall.features.firewall_management.domain.repository.FirewallRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -17,8 +17,7 @@ class FirewallRepositoryImpl @Inject constructor(val dataStore: DataStore<Prefer
     override suspend fun updateLastFirewallConnectionState(newValue: Boolean) {
         dataStore.updateData {
             it.toMutablePreferences().also { preferences ->
-                preferences[DataStoreConstant.IS_FIREWALL_ON] =
-                    (preferences[DataStoreConstant.IS_FIREWALL_ON] ?: newValue)
+                preferences[DataStoreConstant.IS_FIREWALL_ON] = newValue
             }
         }
     }

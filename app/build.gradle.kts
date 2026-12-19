@@ -43,6 +43,8 @@ dependencies {
     implementation(libs.androidx.compose.runtime.saveable)
     implementation(libs.androidx.material3)
     implementation(libs.hilt.android)
+    implementation(libs.lottie.compose)
+    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
     implementation(libs.androidx.datastore.preferences.core)
     ksp(libs.hilt.compiler)
     implementation(libs.koin.android)

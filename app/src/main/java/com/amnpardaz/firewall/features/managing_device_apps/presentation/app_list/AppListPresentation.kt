@@ -56,7 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.amnpardaz.firewall.features.home.data.service.FirewallVpnService
+import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import java.util.Locale
 import kotlin.collections.take
@@ -257,7 +257,7 @@ fun AppList(
                     app = app,
                     onWifiChange = { allowed ->
 
-                        val intent = Intent(
+                   /*     val intent = Intent(
                             application,
                             FirewallVpnService::class.java
                         ).apply {
@@ -268,12 +268,12 @@ fun AppList(
                             )
                         }
 
-                        application.startService(intent)
+                        application.startService(intent)*/
                     },
 
                     onMobileChange = { allowed ->
 
-                        val intent = Intent(
+                      /*  val intent = Intent(
                             application,
                             FirewallVpnService::class.java
                         ).apply {
@@ -284,7 +284,7 @@ fun AppList(
                             )
                         }
 
-                        application.startService(intent)
+                        application.startService(intent)*/
                     }
                 )
             }

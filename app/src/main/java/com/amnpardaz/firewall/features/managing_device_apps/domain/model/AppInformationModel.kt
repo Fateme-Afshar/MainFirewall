@@ -1,6 +1,5 @@
 package com.amnpardaz.firewall.features.managing_device_apps.domain.model
 
-import android.R
 import android.graphics.drawable.Drawable
 
 data class AppInformationModel(

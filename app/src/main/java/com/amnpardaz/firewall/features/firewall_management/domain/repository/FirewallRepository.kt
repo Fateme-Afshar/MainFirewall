@@ -1,4 +1,4 @@
-package com.amnpardaz.firewall.features.home.domain.repositories
+package com.amnpardaz.firewall.features.firewall_management.domain.repository
 
 import kotlinx.coroutines.flow.Flow
 
