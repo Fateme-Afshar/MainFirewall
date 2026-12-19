@@ -26,6 +26,7 @@ import androidx.core.app.ActivityCompat
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
 import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
 import com.amnpardaz.firewall.features.firewall_management.presentation.FirewallManagementPresentation
+import com.amnpardaz.firewall.features.splash_screen.presentation.SplashScreenPresentation
 import dagger.hilt.android.AndroidEntryPoint
 
 
@@ -76,9 +77,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize()
                 ) { innerPadding ->
 
-                    FirewallManagementPresentation(
-                        modifier = Modifier.padding(innerPadding),
-                        application = this.application,
+                    SplashScreenPresentation(
+
                     )
 
                     if (showNotificationDialog) {
