@@ -1,0 +1,71 @@
+package com.amnpardaz.firewall.core.navigation
+
+import android.app.Application
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import com.amnpardaz.firewall.features.firewall_management.presentation.FirewallManagementPresentation
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListPresentation
+import com.amnpardaz.firewall.features.splash_screen.presentation.SplashScreenPresentation
+import kotlinx.coroutines.flow.collectLatest
+
+@Composable
+fun AppNavHost(
+    navController: NavHostController,
+    application: Application,
+    navigator: AppNavigator,
+    modifier: Modifier = Modifier,
+    startDestination: String = Screen.Splash.route
+) {
+    LaunchedEffect(navigator) {
+        navigator.navigationCommands.collectLatest { command ->
+            when (command) {
+                is NavigationCommand.NavigateTo -> {
+                    if (command.builder != null) {
+                        navController.navigate(command.route, command.builder)
+                    } else {
+                        navController.navigate(command.route)
+                    }
+                }
+                is NavigationCommand.PopBackStack -> {
+                    navController.popBackStack()
+                }
+                is NavigationCommand.PopUpTo -> {
+                    navController.popBackStack(command.route, command.inclusive)
+                }
+            }
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        modifier = modifier
+    ) {
+        composable(Screen.Splash.route) {
+            SplashScreenPresentation(
+                onSplashFinished = {
+                    navigator.navigateTo(Screen.AppList.route) {
+                        popUpTo(Screen.Splash.route) {
+                            inclusive = true
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.FirewallManagement.route) {
+            FirewallManagementPresentation(
+                application = application
+            )
+        }
+
+        composable(Screen.AppList.route) {
+            AppListPresentation(
+            )
+        }
+    }
+}
