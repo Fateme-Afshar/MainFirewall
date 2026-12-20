@@ -1,17 +1,17 @@
-package com.amnpardaz.firewall.core.database
+package com.amnpardaz.firewall.core.data.database
 
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
-import com.amnpardaz.firewall.core.database.converter.DateConverter
-import com.amnpardaz.firewall.core.database.converter.StringListConverter
-import com.amnpardaz.firewall.core.database.dao.BlockedIpDao
-import com.amnpardaz.firewall.core.database.dao.PacketLogDao
-import com.amnpardaz.firewall.core.database.entity.AppRuleEntity
-import com.amnpardaz.firewall.core.database.entity.BlockedIpEntity
-import com.amnpardaz.firewall.core.database.entity.PacketLogEntity
+import com.amnpardaz.firewall.core.data.database.converter.DateConverter
+import com.amnpardaz.firewall.core.data.database.converter.StringListConverter
+import com.amnpardaz.firewall.core.data.database.dao.BlockedIpDao
+import com.amnpardaz.firewall.core.data.database.dao.PacketLogDao
+import com.amnpardaz.firewall.core.data.database.entity.AppRuleEntity
+import com.amnpardaz.firewall.core.data.database.entity.BlockedIpEntity
+import com.amnpardaz.firewall.core.data.database.entity.PacketLogEntity
 import com.amnpardaz.firewall.features.managing_device_apps.data.database.dao.AppInformationDao
 import com.amnpardaz.firewall.features.managing_device_apps.data.database.entity.AppInformationEntity
 

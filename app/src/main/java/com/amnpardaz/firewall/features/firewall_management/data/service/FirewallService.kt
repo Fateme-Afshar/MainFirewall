@@ -1,6 +1,5 @@
 package com.amnpardaz.firewall.features.firewall_management.data.service
 
-import com.amnpardaz.firewall.R
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,13 +11,14 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.amnpardaz.firewall.R
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
 import com.amnpardaz.firewall.features.firewall_management.data.parser.IPv4PacketParser
 import com.amnpardaz.firewall.features.firewall_management.data.utils.formatKB
-import com.amnpardaz.firewall.features.firewall_management.domain.usecases.IsIpBlockedUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateBlockedIpsUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateLastFirewallConnectionStateUseCase
+import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +71,7 @@ class FirewallVpnService : VpnService() {
     lateinit var updateLastFirewallConnectionStateUseCase: UpdateLastFirewallConnectionStateUseCase
 
     @Inject
-    lateinit var isIpBlockedUseCase: IsIpBlockedUseCase
+    lateinit var isIpBlockedUseCase: GetIpListUseCase
 
     override fun onCreate() {
         super.onCreate()

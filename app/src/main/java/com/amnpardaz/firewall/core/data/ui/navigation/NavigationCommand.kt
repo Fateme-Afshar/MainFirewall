@@ -1,4 +1,4 @@
-package com.amnpardaz.firewall.core.navigation
+package com.amnpardaz.firewall.core.data.ui.navigation
 
 import androidx.navigation.NavOptionsBuilder
 

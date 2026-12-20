@@ -17,6 +17,7 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun SplashScreenPresentation(
@@ -34,7 +35,7 @@ fun SplashScreenPresentation(
     )
 
     LaunchedEffect(Unit) {
-        delay(3000)
+        delay(4000.milliseconds)
         onSplashFinished?.invoke()
     }
 

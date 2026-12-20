@@ -1,4 +1,4 @@
-package com.amnpardaz.firewall.core.database.base
+package com.amnpardaz.firewall.core.data.database.base
 
 /**
  * Base interface for database entities.

@@ -1,4 +1,4 @@
-package com.amnpardaz.firewall.core.navigation
+package com.amnpardaz.firewall.core.data.ui.navigation
 
 import android.app.Application
 import androidx.compose.runtime.Composable
@@ -9,6 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.amnpardaz.firewall.features.firewall_management.presentation.FirewallManagementPresentation
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListPresentation
+import com.amnpardaz.firewall.features.settings.presentation.SettingsScreenPresentation
 import com.amnpardaz.firewall.features.splash_screen.presentation.SplashScreenPresentation
 import kotlinx.coroutines.flow.collectLatest
 
@@ -48,7 +49,7 @@ fun AppNavHost(
         composable(Screen.Splash.route) {
             SplashScreenPresentation(
                 onSplashFinished = {
-                    navigator.navigateTo(Screen.AppList.route) {
+                    navigator.navigateTo(Screen.Setting.route) {
                         popUpTo(Screen.Splash.route) {
                             inclusive = true
                         }
@@ -65,6 +66,11 @@ fun AppNavHost(
 
         composable(Screen.AppList.route) {
             AppListPresentation(
+            )
+        }
+
+        composable(Screen.Setting.route) {
+            SettingsScreenPresentation(
             )
         }
     }

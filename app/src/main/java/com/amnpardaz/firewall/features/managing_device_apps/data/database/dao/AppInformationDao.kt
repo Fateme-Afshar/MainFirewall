@@ -2,7 +2,7 @@ package com.amnpardaz.firewall.features.managing_device_apps.data.database.dao
 
 import androidx.room.Dao
 import androidx.room.Query
-import com.amnpardaz.firewall.core.database.base.BaseDao
+import com.amnpardaz.firewall.core.data.database.base.BaseDao
 import com.amnpardaz.firewall.features.managing_device_apps.data.database.entity.AppInformationEntity
 import kotlinx.coroutines.flow.Flow
 

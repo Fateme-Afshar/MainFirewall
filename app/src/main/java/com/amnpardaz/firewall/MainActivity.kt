@@ -29,8 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
-import com.amnpardaz.firewall.core.navigation.AppNavHost
-import com.amnpardaz.firewall.core.navigation.AppNavigator
+import com.amnpardaz.firewall.core.data.ui.navigation.AppNavHost
+import com.amnpardaz.firewall.core.data.ui.navigation.AppNavigator
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
 import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
 import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.InstallingApplicationBroadcastReceiver

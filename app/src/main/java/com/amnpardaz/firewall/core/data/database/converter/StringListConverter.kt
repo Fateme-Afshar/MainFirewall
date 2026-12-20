@@ -1,4 +1,4 @@
-package com.amnpardaz.firewall.core.database.converter
+package com.amnpardaz.firewall.core.data.database.converter
 
 import androidx.room.TypeConverter
 

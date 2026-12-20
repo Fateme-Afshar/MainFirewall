@@ -48,6 +48,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.hilt.android)
     implementation(libs.lottie.compose)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
     implementation(libs.androidx.datastore.preferences.core)
     ksp(libs.hilt.compiler)

@@ -1,4 +1,4 @@
-package com.amnpardaz.firewall.core.database.base
+package com.amnpardaz.firewall.core.data.database.base
 
 import androidx.room.Delete
 import androidx.room.Insert

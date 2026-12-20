@@ -1,11 +1,11 @@
-package com.amnpardaz.firewall.core.di
+package com.amnpardaz.firewall.core.data.di
 
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.room.Database
-import com.amnpardaz.firewall.core.database.AppDatabase
+import com.amnpardaz.firewall.core.data.database.AppDatabase
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,7 +17,7 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-class AppModules {
+ class AppModules {
 
     @Provides
     @Singleton
