@@ -2,11 +2,8 @@ package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_li
 
 import android.annotation.SuppressLint
 import android.app.Application
-import android.content.Intent
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,20 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,22 +46,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
-import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
+import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import java.util.Locale
-import kotlin.collections.take
 
 @SuppressLint("ViewModelConstructorInComposable")
 @Composable
 fun AppListPresentation(
     modifier: Modifier = Modifier,
-    application: Application,
-
-    ) {
-    val viewModel = remember {
-        AppListViewModel(application)
-    }
+    viewModel: AppListViewModel = hiltViewModel()
+) {
 
     LaunchedEffect(viewModel) {
         viewModel.getAllInstalledApp()
@@ -78,15 +64,14 @@ fun AppListPresentation(
 
     val apps by viewModel.appInfoListState.collectAsStateWithLifecycle()
 
-    AppList(application,modifier,apps)
+    AppList(modifier, apps)
 
 }
 
 @Composable
 fun AppList(
-    application: Application,
     modifier: Modifier = Modifier,
-    apps: List<AppInformationModel>
+    apps: List<AppInformationUiModel>
 ) {
     var searchQuery by remember { mutableStateOf("") }
 
@@ -95,12 +80,14 @@ fun AppList(
     }
 
     var visibleItemsCount by remember {
-        mutableIntStateOf(10)
+        mutableIntStateOf(apps.size)
     }
-    val displayedApps = apps.take(visibleItemsCount)
+    val displayedApps = buildList {
+        addAll(apps)
+    }
 
     LaunchedEffect(searchQuery, selectedFilter) {
-        visibleItemsCount = 10
+        visibleItemsCount = apps.size
     }
 
     var isFilterMenuExpanded by remember {
@@ -209,34 +196,34 @@ fun AppList(
                     app = app,
                     onWifiChange = { allowed ->
 
-                   /*     val intent = Intent(
-                            application,
-                            FirewallVpnService::class.java
-                        ).apply {
-                            action = FirewallVpnService.ACTION_UPDATE_APPS
-                            putExtra(
-                                FirewallVpnService.EXTRA_PACKAGES,
-                                app.packageName
-                            )
-                        }
+                        /*     val intent = Intent(
+                                 application,
+                                 FirewallVpnService::class.java
+                             ).apply {
+                                 action = FirewallVpnService.ACTION_UPDATE_APPS
+                                 putExtra(
+                                     FirewallVpnService.EXTRA_PACKAGES,
+                                     app.packageName
+                                 )
+                             }
 
-                        application.startService(intent)*/
+                             application.startService(intent)*/
                     },
 
                     onMobileChange = { allowed ->
 
-                      /*  val intent = Intent(
-                            application,
-                            FirewallVpnService::class.java
-                        ).apply {
-                            action = FirewallVpnService.ACTION_UPDATE_APPS
-                            putExtra(
-                                FirewallVpnService.EXTRA_PACKAGES,
-                                app.packageName
-                            )
-                        }
+                        /*  val intent = Intent(
+                              application,
+                              FirewallVpnService::class.java
+                          ).apply {
+                              action = FirewallVpnService.ACTION_UPDATE_APPS
+                              putExtra(
+                                  FirewallVpnService.EXTRA_PACKAGES,
+                                  app.packageName
+                              )
+                          }
 
-                        application.startService(intent)*/
+                          application.startService(intent)*/
                     }
                 )
             }
@@ -253,7 +240,7 @@ enum class UsageFilter {
 
 @Composable
 fun AppUsageItem(
-    app: AppInformationModel,
+    app: AppInformationUiModel,
     onWifiChange: (Boolean) -> Unit,
     onMobileChange: (Boolean) -> Unit
 ) {

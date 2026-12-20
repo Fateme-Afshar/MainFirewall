@@ -5,9 +5,11 @@ import android.app.AppOpsManager
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,16 +27,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.navigation.compose.rememberNavController
+import com.amnpardaz.firewall.core.navigation.AppNavHost
+import com.amnpardaz.firewall.core.navigation.AppNavigator
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
 import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
-import com.amnpardaz.firewall.features.firewall_management.presentation.FirewallManagementPresentation
-import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListPresentation
+import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.InstallingApplicationBroadcastReceiver
 import dagger.hilt.android.AndroidEntryPoint
-import android.os.Process
+import javax.inject.Inject
 
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var navigator: AppNavigator
+
     private var showNotificationDialog by mutableStateOf(false)
     private var showUsageDialog by mutableStateOf(false)
 
@@ -77,14 +86,17 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             FirewallApplicationTheme {
+                val navController = rememberNavController()
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize()
                 ) { innerPadding ->
 
-                    AppListPresentation(
-                        modifier = Modifier.padding(innerPadding),
+                    AppNavHost(
+                        navController = navController,
                         application = this.application,
+                        navigator = navigator,
+                        modifier = Modifier.padding(innerPadding)
                     )
 
                     if (showNotificationDialog) {
@@ -224,6 +236,20 @@ class MainActivity : ComponentActivity() {
         )
 
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val intentFilter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
+            addDataScheme("package")
+        }
+
+        ContextCompat.registerReceiver(
+            this,
+            InstallingApplicationBroadcastReceiver(),
+            intentFilter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
     }
 
     override fun onResume() {

@@ -1,9 +1,7 @@
 package com.amnpardaz.firewall.features.managing_device_apps.domain.model
 
-import android.graphics.drawable.Drawable
-
 data class AppInformationModel(
-    val icon: Drawable,
+    val uid: Int,
     val appName: String,
     val packageName: String,
     val totalInternetUsage: Long,

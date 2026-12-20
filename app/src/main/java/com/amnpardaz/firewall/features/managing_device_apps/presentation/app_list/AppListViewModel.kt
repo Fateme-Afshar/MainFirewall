@@ -1,6 +1,5 @@
 package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list
 
-import android.os.Process
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.Application
@@ -9,21 +8,30 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.os.Process
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.application
 import androidx.lifecycle.viewModelScope
-import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
+import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
+import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
+import com.amnpardaz.firewall.features.managing_device_apps.data.repository.DeviceApplicationRepositoryImpl
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 
-class AppListViewModel(application: Application) : AndroidViewModel(application) {
+@HiltViewModel
+class AppListViewModel @Inject constructor(
+    application: Application,
+    private val repository: DeviceApplicationRepositoryImpl
+) : AndroidViewModel(application) {
     private val packageManager = application.packageManager
-    private val _appInfoList = MutableStateFlow<List<AppInformationModel>>(emptyList())
-    val appInfoListState: StateFlow<List<AppInformationModel>> = _appInfoList.asStateFlow()
+    private val _appInfoList = MutableStateFlow<List<AppInformationUiModel>>(emptyList())
+    val appInfoListState: StateFlow<List<AppInformationUiModel>> = _appInfoList.asStateFlow()
 
 
     @SuppressLint("QueryPermissionsNeeded")
@@ -31,12 +39,12 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
             try {
-                val appInfoList: List<AppInformationModel> = apps.mapNotNull {
+                val appInfoList: List<AppInformationUiModel> = apps.mapNotNull {
                     if (it.applicationInfo == null) return@mapNotNull null
 
                     val totalInternetUsage = getAppNetworkUsage(application, it.packageName)
 
-                    AppInformationModel(
+                    AppInformationUiModel(
                         appName = packageManager.getApplicationLabel(it.applicationInfo!!)
                             .toString(),
                         packageName = it.packageName,
@@ -45,12 +53,22 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
                         icon = packageManager.getApplicationIcon(it.applicationInfo!!),
                         mobileDataAllowed = false,
                         wifiAllowed = false,
+                        uid = it.applicationInfo!!.uid,
                     )
                 }
 
                 _appInfoList.value = appInfoList
-            } catch (e: Exception) {
+                val appInfoModelList = appInfoList.map { apps ->
+                    apps.toAppInformationModel()
+                }
+                repository.insertAll(appInfoModelList)
+                //repository.deleteAll()
+                /*repository.getAll().collect { appList->
+                    _appInfoList.value =appList
+                }*/
 
+            } catch (e: Exception) {
+                e.toString()
             }
 
 

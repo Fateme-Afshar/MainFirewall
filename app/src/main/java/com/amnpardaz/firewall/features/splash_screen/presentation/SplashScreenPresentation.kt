@@ -19,7 +19,9 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import kotlinx.coroutines.delay
 
 @Composable
-fun SplashScreenPresentation() {
+fun SplashScreenPresentation(
+    onSplashFinished: (() -> Unit)? = null
+) {
 
     val composition by rememberLottieComposition(
         LottieCompositionSpec.Asset("images/splash.json")
@@ -33,11 +35,7 @@ fun SplashScreenPresentation() {
 
     LaunchedEffect(Unit) {
         delay(3000)
-        /*   navController.navigate("home") {
-               popUpTo("splash") {
-                   inclusive = true
-               }
-           }*/
+        onSplashFinished?.invoke()
     }
 
     Box(

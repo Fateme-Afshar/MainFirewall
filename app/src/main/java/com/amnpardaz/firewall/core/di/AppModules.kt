@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import com.amnpardaz.firewall.features.firewall_management.data.repository.IpBlockRepositoryImpl
+import androidx.room.Database
+import com.amnpardaz.firewall.core.database.AppDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -30,8 +31,7 @@ class AppModules {
 
     @Provides
     @Singleton
-    fun provideIpBlockRepository(
-        ipBlockRepositoryImpl: IpBlockRepositoryImpl
-    ): com.amnpardaz.firewallapplication.features.firewall_management.domain.repository.IpBlockRepository = ipBlockRepositoryImpl
-
+    fun provideDatabaseInstance(@ApplicationContext context: Context): AppDatabase {
+        return AppDatabase.getInstance(context)
+    }
 }

@@ -1,0 +1,36 @@
+package com.amnpardaz.firewall.features.managing_device_apps.data.repository
+
+import com.amnpardaz.firewall.features.managing_device_apps.data.database.dao.AppInformationDao
+import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toDomain
+import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toEntity
+import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
+import com.amnpardaz.firewall.features.managing_device_apps.domain.repository.DeviceApplicationRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.uuid.Uuid
+
+@Singleton
+class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao: AppInformationDao) :
+    DeviceApplicationRepository {
+    override suspend fun get(uuid: String): Flow<AppInformationModel> =
+        appInformationDao.get(uuid).map { entity -> entity.toDomain() }
+
+    override suspend fun getAll(): Flow<List<AppInformationModel>> =
+        appInformationDao.getAll().map { entities -> entities.map { entity -> entity.toDomain() } }
+
+    override suspend fun insert(appInformation: AppInformationModel) =
+        appInformationDao.insert(appInformation.toEntity())
+
+    override suspend fun insertAll(appInformationList: List<AppInformationModel>) =
+        appInformationDao.insertAll(appInformationList.map { appInformationModel -> appInformationModel.toEntity() })
+
+    override suspend fun update(appInformation: AppInformationModel) =
+        appInformationDao.update(appInformation.toEntity())
+
+    override suspend fun delete(appInformation: AppInformationModel) =
+        appInformationDao.delete(appInformation.toEntity())
+
+    override suspend fun deleteAll() = appInformationDao.deleteAll()
+}
