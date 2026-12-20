@@ -8,6 +8,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.amnpardaz.firewall.features.firewall_management.presentation.FirewallManagementPresentation
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_details.AppDetailsPresentation
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListPresentation
 import com.amnpardaz.firewall.features.settings.presentation.SettingsScreenPresentation
 import com.amnpardaz.firewall.features.splash_screen.presentation.SplashScreenPresentation
@@ -31,9 +32,11 @@ fun AppNavHost(
                         navController.navigate(command.route)
                     }
                 }
+
                 is NavigationCommand.PopBackStack -> {
                     navController.popBackStack()
                 }
+
                 is NavigationCommand.PopUpTo -> {
                     navController.popBackStack(command.route, command.inclusive)
                 }
@@ -49,7 +52,7 @@ fun AppNavHost(
         composable(Screen.Splash.route) {
             SplashScreenPresentation(
                 onSplashFinished = {
-                    navigator.navigateTo(Screen.Setting.route) {
+                    navigator.navigateTo(Screen.FirewallManagement.route) {
                         popUpTo(Screen.Splash.route) {
                             inclusive = true
                         }
@@ -73,5 +76,6 @@ fun AppNavHost(
             SettingsScreenPresentation(
             )
         }
+
     }
 }
