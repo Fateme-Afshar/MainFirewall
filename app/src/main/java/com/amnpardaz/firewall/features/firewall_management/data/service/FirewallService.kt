@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.amnpardaz.firewall.R
+import com.amnpardaz.firewall.core.data.observers.IpListObserver
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
 import com.amnpardaz.firewall.features.firewall_management.data.parser.IPv4PacketParser
 import com.amnpardaz.firewall.features.firewall_management.data.utils.formatKB
@@ -62,7 +63,7 @@ class FirewallVpnService : VpnService() {
     lateinit var firewallTrafficObserver: FirewallTrafficObserver
 
     @Inject
-    lateinit var updateBlockedIpsUseCase: UpdateBlockedIpsUseCase
+    lateinit var ipListObserver: IpListObserver
 
     @Inject
     lateinit var lastFirewallConnectionStateUseCase: LastFirewallConnectionStateUseCase
@@ -70,13 +71,13 @@ class FirewallVpnService : VpnService() {
     @Inject
     lateinit var updateLastFirewallConnectionStateUseCase: UpdateLastFirewallConnectionStateUseCase
 
-    @Inject
-    lateinit var isIpBlockedUseCase: GetIpListUseCase
-
     override fun onCreate() {
         super.onCreate()
-
         firewallServiceScope.launch {
+            ipListObserver.ipListValueSate().collect { ipList ->
+                blockedIps = ipList.toSet()
+                startVpn()
+            }
             lastFirewallConnectionStateUseCase.isFirewallConnected().collect { isConnected ->
                 if (isConnected) {
                     startVpn()
@@ -109,12 +110,17 @@ class FirewallVpnService : VpnService() {
 
         if (vpnInterface != null) return
 
-        val tun = Builder()
+        val tunBuilder = Builder()
             .setSession("My Firewall")
             .setMtu(1500)
-            .addAddress("10.0.0.2", 32)
-            .addRoute("0.0.0.0", 0)
-            .establish() ?: return
+           // .addAddress("10.0.0.2", 32)
+          //  .addRoute("0.0.0.0", 0)
+
+        blockedIps.forEach { ip ->
+            tunBuilder.addRoute(ip, 32)
+        }
+
+        val tun = tunBuilder.establish() ?: return
 
         vpnInterface = tun
 
@@ -255,7 +261,7 @@ class FirewallVpnService : VpnService() {
 
                     try {
                         rulesMutex.withLock {
-                            updateBlockedIpsUseCase(ips)
+                            // updateBlockedIpsUseCase(ips)
                             blockedIps = ips.toSet()
                         }
 

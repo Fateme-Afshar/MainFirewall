@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         ) { isGranted ->
 
             if (isGranted) {
-                //  startFirewallService()
+                // startFirewallService()
             } else {
                 showNotificationDialog = true
 
@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        //startFireWall(this.application)
+        startFireWall(this.application)
         requestUsagePermission(this)
         checkNotificationPermission()
         enableEdgeToEdge()

@@ -78,8 +78,11 @@ fun SettingsScreenPresentation(
     var selectedNetwork by remember {
         mutableStateOf(networkType)
     }
-    LaunchedEffect(networkType) {
+    LaunchedEffect(networkType, savedIpList) {
         selectedNetwork = networkType
+        savedIpList.forEach {
+            item -> ipList.add(item)
+        }
     }
 
 
