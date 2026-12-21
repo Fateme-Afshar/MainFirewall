@@ -1,7 +1,7 @@
 package com.amnpardaz.firewall.features.firewall_management.presentation
 
 import android.app.Activity
-import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.VpnService
@@ -40,7 +40,7 @@ import com.amnpardaz.firewall.features.firewall_management.data.utils.formatKB
 @Composable
 fun FirewallManagementPresentation(
     modifier: Modifier = Modifier,
-    application: Application,
+    context: Context,
     viewModel: FirewallManagementViewModel = hiltViewModel()
 ) {
 
@@ -54,7 +54,7 @@ fun FirewallManagementPresentation(
     ) { result ->
 
         if (result.resultCode == Activity.RESULT_OK) {
-
+            viewModel.updateFirewallConnectionState(true)
         }
     }
     val isConnected by viewModel.isFirewallConnectedState
@@ -64,7 +64,7 @@ fun FirewallManagementPresentation(
         .collectAsStateWithLifecycle()
 
     val bitmap = remember {
-        application.assets.open("images/ic_logo.png").use {
+        context.assets.open("images/ic_logo.png").use {
             BitmapFactory.decodeStream(it)
         }
     }
@@ -114,17 +114,17 @@ fun FirewallManagementPresentation(
 
                 if (enabled) {
 
-                    val intent = VpnService.prepare(application)
+                    val intent = VpnService.prepare(context)
 
                     if (intent != null) {
                         vpnLauncher.launch(intent)
                     } else {
                         viewModel.updateFirewallConnectionState(true)
-                        startFireWall(application)
                     }
 
                 } else {
                     viewModel.updateFirewallConnectionState(false)
+                    stopFirewall(context)
                 }
             },
             modifier = Modifier.scale(1.4f),
@@ -150,21 +150,21 @@ fun FirewallManagementPresentation(
     }
 }
 
-fun startFireWall(application: Application) {
-    val intent = Intent(application, FirewallVpnService::class.java)
+fun startFireWall(context: Context) {
+    val intent = Intent(context, FirewallVpnService::class.java)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        application.startForegroundService(intent)
+        context.startForegroundService(intent)
     } else {
-        application.startService(intent)
+        context.startService(intent)
     }
 }
 
 
-fun stopFirewall(application: Application) {
-    val intent = Intent(application, FirewallVpnService::class.java).apply {
+fun stopFirewall(context: Context) {
+    val intent = Intent(context, FirewallVpnService::class.java).apply {
         action = FirewallVpnService.ACTION_STOP_VPN
     }
-    application.startService(intent)
+    context.startService(intent)
 }
 
 

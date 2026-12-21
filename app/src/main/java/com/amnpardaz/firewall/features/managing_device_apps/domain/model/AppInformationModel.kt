@@ -10,6 +10,6 @@ data class AppInformationModel(
     val packageName: String,
     val totalInternetUsage: Long,
     val internetUsageAfterFirewall: Long,
-    val mobileDataAllowed: Boolean,
-    val wifiAllowed: Boolean
+    var mobileDataAllowed: Boolean,
+    var wifiAllowed: Boolean
 ) : Parcelable

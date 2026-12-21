@@ -1,6 +1,7 @@
 package com.amnpardaz.firewall.core.data.ui.navigation
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun AppNavHost(
     navController: NavHostController,
-    application: Application,
+    application: Context,
     navigator: AppNavigator,
     modifier: Modifier = Modifier,
     startDestination: String = Screen.Splash.route
@@ -65,7 +66,7 @@ fun AppNavHost(
 
         composable(Screen.FirewallManagement.route) {
             FirewallManagementPresentation(
-                application = application
+                context = application
             )
         }
 

@@ -26,8 +26,11 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     override suspend fun insertAll(appInformationList: List<AppInformationModel>) =
         appInformationDao.insertAll(appInformationList.map { appInformationModel -> appInformationModel.toEntity() })
 
-    override suspend fun update(appInformation: AppInformationModel) =
-        appInformationDao.update(appInformation.toEntity())
+    override suspend fun updateWifiState(uid: Int, wifiAllowed: Boolean): Int =
+        appInformationDao.updateWifiAllowedState(uid, wifiAllowed)
+
+    override suspend fun updateMobileDataState(uid: Int, mobileDataAllowed: Boolean): Int =
+        appInformationDao.updateMobileDataAllowedState(uid, mobileDataAllowed)
 
     override suspend fun delete(appInformation: AppInformationModel) =
         appInformationDao.delete(appInformation.toEntity())

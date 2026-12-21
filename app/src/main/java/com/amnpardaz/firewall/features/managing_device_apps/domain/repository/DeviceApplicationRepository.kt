@@ -9,7 +9,8 @@ interface DeviceApplicationRepository {
     suspend fun getAll(): Flow<List<AppInformationModel>>
     suspend fun insert(appInformation: AppInformationModel): Long
     suspend fun insertAll(appInformationList: List<AppInformationModel>): List<Long>
-    suspend fun update(appInformation: AppInformationModel): Int
+    suspend fun updateWifiState(uid:Int,wifiAllowed: Boolean): Int
+    suspend fun updateMobileDataState(uid:Int,mobileDataAllowed: Boolean): Int
     suspend fun delete(appInformation: AppInformationModel): Int
     suspend fun deleteAll(): Int
 }

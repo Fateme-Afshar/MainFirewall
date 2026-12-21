@@ -34,6 +34,8 @@ import com.amnpardaz.firewall.core.data.ui.navigation.AppNavHost
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavigator
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
 import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
+import com.amnpardaz.firewall.features.firewall_management.presentation.startFireWall
+import com.amnpardaz.firewall.features.firewall_management.presentation.stopFirewall
 import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.InstallingApplicationBroadcastReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -80,7 +82,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        startFireWall(this)
         requestUsagePermission(this)
         checkNotificationPermission()
         enableEdgeToEdge()
@@ -98,7 +100,7 @@ class MainActivity : ComponentActivity() {
 
                     AppNavHost(
                         navController = navController,
-                        application = this.application,
+                        application = this,
                         navigator = navigator,
                         modifier = Modifier.padding(innerPadding)
                     )
@@ -120,6 +122,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        //stopFirewall(this )
+        super.onDestroy()
     }
 
     fun openUsageAccessSettings(context: Context) {

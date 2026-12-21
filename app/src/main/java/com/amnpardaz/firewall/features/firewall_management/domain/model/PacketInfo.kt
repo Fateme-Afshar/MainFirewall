@@ -5,5 +5,7 @@ data class PacketInfo(
     val destinationIp: String,
     val protocol: Int,
     val totalLength: Int,
-    val headerLength: Int
+    val headerLength: Int,
+    val sourcePort : Int,
+    val destinationPort : Int
 )

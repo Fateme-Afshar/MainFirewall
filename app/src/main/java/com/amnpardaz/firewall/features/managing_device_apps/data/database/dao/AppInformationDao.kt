@@ -17,4 +17,10 @@ interface AppInformationDao : BaseDao<AppInformationEntity> {
 
     @Query("DELETE FROM app_information")
     suspend fun deleteAll(): Int
+
+    @Query(" UPDATE app_information SET wifiAllowed = :isWifiAllowed WHERE uid = :uid ")
+    suspend fun updateWifiAllowedState(uid: Int,isWifiAllowed : Boolean): Int
+
+    @Query(" UPDATE app_information SET mobileDataAllowed = :isMobileDataAllowed WHERE uid = :uid")
+    suspend fun updateMobileDataAllowedState(uid: Int,isMobileDataAllowed : Boolean): Int
 }

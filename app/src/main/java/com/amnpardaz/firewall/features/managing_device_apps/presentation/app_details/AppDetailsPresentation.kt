@@ -33,13 +33,20 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListViewModel
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun AppDetailsPresentation(
     app: AppInformationModel,
+    viewModel: AppDetailsViewModel = hiltViewModel(),
     onBackClick: () -> Unit,
 ) {
+    var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
+    var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
 
     Column(
         modifier = Modifier
@@ -49,7 +56,6 @@ fun AppDetailsPresentation(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
 
-        // App Information
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp)
@@ -117,9 +123,11 @@ fun AppDetailsPresentation(
                     icon = Icons.Default.Wifi,
                     title = "Wi-Fi Access",
                     description = "Allow this app to use Wi-Fi",
-                    checked = app.wifiAllowed,
-                    onCheckedChange = {
-
+                    checked = wifiAllowed,
+                    onCheckedChange = { newValue ->
+                        app.wifiAllowed = newValue
+                        wifiAllowed = newValue
+                        viewModel.updateWifiAllowed(app)
                     }
                 )
 
@@ -131,8 +139,12 @@ fun AppDetailsPresentation(
                     icon = Icons.Default.SignalCellularAlt,
                     title = "Mobile Data",
                     description = "Allow this app to use mobile data",
-                    checked = app.mobileDataAllowed,
-                    onCheckedChange = {}
+                    checked = mobileDataAllowed,
+                    onCheckedChange = { newValue ->
+                        mobileDataAllowed = newValue
+                        app.mobileDataAllowed = newValue
+                        viewModel.updateMobileDataAllowed(app)
+                    }
                 )
             }
         }
