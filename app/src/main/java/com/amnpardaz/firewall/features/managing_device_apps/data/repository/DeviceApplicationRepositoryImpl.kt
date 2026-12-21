@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.uuid.Uuid
 
 @Singleton
 class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao: AppInformationDao) :
@@ -26,11 +25,20 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     override suspend fun insertAll(appInformationList: List<AppInformationModel>) =
         appInformationDao.insertAll(appInformationList.map { appInformationModel -> appInformationModel.toEntity() })
 
-    override suspend fun updateWifiState(uid: Int, wifiAllowed: Boolean): Int =
-        appInformationDao.updateWifiAllowedState(uid, wifiAllowed)
+    override suspend fun updateWifiState(packageName: String, wifiAllowed: Boolean): Int =
+        appInformationDao.updateWifiAllowedState(packageName, wifiAllowed)
 
-    override suspend fun updateMobileDataState(uid: Int, mobileDataAllowed: Boolean): Int =
-        appInformationDao.updateMobileDataAllowedState(uid, mobileDataAllowed)
+    override suspend fun updateInternetUsageAfterFirewall(
+        packageName: String,
+        internetUsageAfterFirewall: Long
+    ): Int =
+        appInformationDao.updateInternetUsageAfterFirewall(internetUsageAfterFirewall, packageName)
+
+    override suspend fun updateMobileDataState(
+        packageName: String,
+        mobileDataAllowed: Boolean
+    ): Int =
+        appInformationDao.updateMobileDataAllowedState(packageName, mobileDataAllowed)
 
     override suspend fun deleteAppWithPackageName(packageName: String): Int =
         appInformationDao.deleteAppWithPackageName(packageName)

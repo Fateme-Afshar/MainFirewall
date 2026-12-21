@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface AppInformationDao : BaseDao<AppInformationEntity> {
 
-    @Query("SELECT * FROM app_information WHERE uid=:uuid")
-    fun get(uuid: String): Flow<AppInformationEntity>
+    @Query("SELECT * FROM app_information WHERE packageName= :packageName")
+    fun get(packageName: String): Flow<AppInformationEntity>
 
     @Query("SELECT * FROM app_information")
     fun getAll(): Flow<List<AppInformationEntity>>
@@ -21,9 +21,15 @@ interface AppInformationDao : BaseDao<AppInformationEntity> {
     @Query("DELETE FROM app_information WHERE packageName = :packageName")
     suspend fun deleteAppWithPackageName(packageName: String) : Int
 
-    @Query(" UPDATE app_information SET wifiAllowed = :isWifiAllowed WHERE uid = :uid ")
-    suspend fun updateWifiAllowedState(uid: Int,isWifiAllowed : Boolean): Int
+    @Query(" UPDATE app_information SET wifiAllowed = :isWifiAllowed WHERE packageName = :packageName ")
+    suspend fun updateWifiAllowedState(packageName: String,isWifiAllowed : Boolean): Int
 
-    @Query(" UPDATE app_information SET mobileDataAllowed = :isMobileDataAllowed WHERE uid = :uid")
-    suspend fun updateMobileDataAllowedState(uid: Int,isMobileDataAllowed : Boolean): Int
+    @Query(" UPDATE app_information SET internetUsageAfterFirewall = :internetUsageAfterFirewall WHERE packageName =:packageName ")
+    suspend fun updateInternetUsageAfterFirewall(
+        internetUsageAfterFirewall: Long,
+        packageName: String
+    ): Int
+
+    @Query(" UPDATE app_information SET mobileDataAllowed = :isMobileDataAllowed WHERE packageName = :packageName")
+    suspend fun updateMobileDataAllowedState(packageName: String,isMobileDataAllowed : Boolean): Int
 }

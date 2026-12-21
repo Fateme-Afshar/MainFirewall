@@ -16,7 +16,7 @@ class AppDetailsViewModel @Inject constructor(private val updateDeviceApplicatio
     fun updateWifiAllowed(appInformationModel: AppInformationModel) =
         viewModelScope.launch(Dispatchers.IO) {
             updateDeviceApplicationUseCase.updateWifiAllowed(
-                appInformationModel.uid,
+                appInformationModel.packageName,
                 appInformationModel.wifiAllowed
             )
         }
@@ -24,7 +24,7 @@ class AppDetailsViewModel @Inject constructor(private val updateDeviceApplicatio
     fun updateMobileDataAllowed(appInformationModel: AppInformationModel) =
         viewModelScope.launch(Dispatchers.IO) {
             updateDeviceApplicationUseCase.updateMobileDataAllowed(
-                appInformationModel.uid,
+                appInformationModel.packageName,
                 appInformationModel.mobileDataAllowed
             )
         }
