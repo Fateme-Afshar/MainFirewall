@@ -37,6 +37,7 @@ import com.amnpardaz.firewall.features.firewall_management.data.service.Firewall
 import com.amnpardaz.firewall.features.firewall_management.presentation.startFireWall
 import com.amnpardaz.firewall.features.firewall_management.presentation.stopFirewall
 import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.InstallingApplicationBroadcastReceiver
+import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.UnInstallingApplicationReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -244,6 +245,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        registerInstallingAppBroadcastReceiver()
+        registerUnInstallingAppBroadcastReceiver()
+    }
+
+    private fun registerInstallingAppBroadcastReceiver() {
         val intentFilter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
             addDataScheme("package")
         }
@@ -251,6 +257,19 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(
             this,
             InstallingApplicationBroadcastReceiver(),
+            intentFilter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
+    }
+
+    private fun registerUnInstallingAppBroadcastReceiver() {
+        val intentFilter = IntentFilter(Intent.ACTION_PACKAGE_REMOVED).apply {
+            addDataScheme("package")
+        }
+
+        ContextCompat.registerReceiver(
+            this,
+            UnInstallingApplicationReceiver(),
             intentFilter,
             ContextCompat.RECEIVER_EXPORTED
         )

@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
@@ -16,14 +15,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.amnpardaz.firewall.R
 import com.amnpardaz.firewall.core.data.observers.IpListObserver
+import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
 import com.amnpardaz.firewall.features.firewall_management.data.parser.IPv4PacketParser
 import com.amnpardaz.firewall.features.firewall_management.data.utils.formatKB
-import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
-import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateBlockedIpsUseCase
-import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateLastFirewallConnectionStateUseCase
-import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.model.PacketInfo
+import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
+import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateLastFirewallConnectionStateUseCase
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +74,7 @@ class FirewallVpnService : VpnService() {
         ipListServiceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
                 blockedIps = ipList.toSet()
-               updateRoutes()
+                updateRoutes()
             }
         }
         firewallServiceScope.launch {
@@ -139,9 +137,10 @@ class FirewallVpnService : VpnService() {
         // Reset packet reader
         blockedCount = 0
         analyzedCount = 0
-
+        startNotificationUpdates()
         // Start reading packets on new interface
         startPacketReader(newTun)
+
     }
 
     private fun startPacketReader(tun: ParcelFileDescriptor) {
@@ -236,6 +235,10 @@ class FirewallVpnService : VpnService() {
                         packet,
                         length
                     ) ?: continue
+
+                    val uid: Int = getApplicationUid(info)
+                    val packageNames = getApplicationPackages(uid)
+                    packageNames.size
 
                     val isBlocked = rulesMutex.withLock {
                         info.destinationIp in blockedIps

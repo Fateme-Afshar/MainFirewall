@@ -32,8 +32,9 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     override suspend fun updateMobileDataState(uid: Int, mobileDataAllowed: Boolean): Int =
         appInformationDao.updateMobileDataAllowedState(uid, mobileDataAllowed)
 
-    override suspend fun delete(appInformation: AppInformationModel) =
-        appInformationDao.delete(appInformation.toEntity())
+    override suspend fun deleteAppWithPackageName(packageName: String): Int =
+        appInformationDao.deleteAppWithPackageName(packageName)
+
 
     override suspend fun deleteAll() = appInformationDao.deleteAll()
 }

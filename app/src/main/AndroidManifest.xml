@@ -67,6 +67,19 @@
 
         </receiver>
 
+        <receiver
+            android:name=".features.managing_device_apps.data.broadcastReceiver.UnInstallingApplicationReceiver"
+            android:enabled="true"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
+
+                <data android:scheme="package" />
+            </intent-filter>
+
+        </receiver>
+
     </application>
 
 </manifest>

@@ -11,6 +11,6 @@ interface DeviceApplicationRepository {
     suspend fun insertAll(appInformationList: List<AppInformationModel>): List<Long>
     suspend fun updateWifiState(uid:Int,wifiAllowed: Boolean): Int
     suspend fun updateMobileDataState(uid:Int,mobileDataAllowed: Boolean): Int
-    suspend fun delete(appInformation: AppInformationModel): Int
+    suspend fun deleteAppWithPackageName(packageName : String): Int
     suspend fun deleteAll(): Int
 }

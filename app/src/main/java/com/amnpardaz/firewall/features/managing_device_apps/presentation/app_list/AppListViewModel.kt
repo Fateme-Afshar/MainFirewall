@@ -39,33 +39,30 @@ class AppListViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
             try {
-                /* val appInfoList: List<AppInformationUiModel> = apps.mapNotNull {
-                     if (it.applicationInfo == null) return@mapNotNull null
-
-                     val totalInternetUsage = getAppNetworkUsage(application, it.packageName)
-
-                     AppInformationUiModel(
-                         appName = packageManager.getApplicationLabel(it.applicationInfo!!)
-                             .toString(),
-                         packageName = it.packageName,
-                         totalInternetUsage = totalInternetUsage,
-                         internetUsageAfterFirewall = 0,
-                         icon = packageManager.getApplicationIcon(it.applicationInfo!!),
-                         mobileDataAllowed = false,
-                         wifiAllowed = false,
-                         uid = it.applicationInfo!!.uid,
-                     )
-                 }
-                 _appInfoList.value = appInfoList
-                 val appInfoModelList = appInfoList.map { apps ->
-                     apps.toAppInformationModel()
-                 }
-                 */
-
-
-                //repository.insertAll(appInfoModelList)
-                //repository.deleteAll()
                 repository.getAll().collect { appList ->
+                    if(appList.isEmpty()){
+                        val appInfoList: List<AppInformationUiModel> = apps.mapNotNull {
+                            if (it.applicationInfo == null) return@mapNotNull null
+
+                            val totalInternetUsage = getAppNetworkUsage(application, it.packageName)
+
+                            AppInformationUiModel(
+                                appName = packageManager.getApplicationLabel(it.applicationInfo!!)
+                                    .toString(),
+                                packageName = it.packageName,
+                                totalInternetUsage = totalInternetUsage,
+                                internetUsageAfterFirewall = 0,
+                                icon = packageManager.getApplicationIcon(it.applicationInfo!!),
+                                mobileDataAllowed = false,
+                                wifiAllowed = false,
+                                uid = it.applicationInfo!!.uid,
+                            )
+                        }
+                        val appInfoModelList = appInfoList.map { apps ->
+                            apps.toAppInformationModel()
+                        }
+                        repository.insertAll(appInfoModelList)
+                    }
                     _appInfoList.value = appList.map { item ->
                         item.toUiModel(
                             packageManager,

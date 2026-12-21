@@ -39,10 +39,6 @@ class InstallingApplicationBroadcastReceiver : BroadcastReceiver() {
             false
         )
 
-        CoroutineScope(Dispatchers.Main).launch {
-
-        }
-
         if (isReplacing) return
 
         val pendingResult = goAsync()

@@ -6,11 +6,11 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "app_information")
 data class AppInformationEntity(
-    @PrimaryKey
+
     val uid: Int,
 
     val appName: String,
-
+    @PrimaryKey
     val packageName: String,
 
     val totalInternetUsage: Long,
