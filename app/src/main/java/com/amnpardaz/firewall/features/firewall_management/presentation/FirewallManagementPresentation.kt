@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.VpnService
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -119,6 +120,7 @@ fun FirewallManagementPresentation(
                         vpnLauncher.launch(intent)
                     } else {
                         viewModel.updateFirewallConnectionState(true)
+                        startFireWall(application)
                     }
 
                 } else {
@@ -145,6 +147,15 @@ fun FirewallManagementPresentation(
             else
                 Color(0xFF78909C)
         )
+    }
+}
+
+fun startFireWall(application: Application) {
+    val intent = Intent(application, FirewallVpnService::class.java)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        application.startForegroundService(intent)
+    } else {
+        application.startService(intent)
     }
 }
 

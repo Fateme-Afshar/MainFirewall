@@ -33,7 +33,6 @@ class AppListViewModel @Inject constructor(
     private val _appInfoList = MutableStateFlow<List<AppInformationUiModel>>(emptyList())
     val appInfoListState: StateFlow<List<AppInformationUiModel>> = _appInfoList.asStateFlow()
 
-
     @SuppressLint("QueryPermissionsNeeded")
     fun getAllInstalledApp() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -70,8 +69,6 @@ class AppListViewModel @Inject constructor(
             } catch (e: Exception) {
                 e.toString()
             }
-
-
         }
     }
 

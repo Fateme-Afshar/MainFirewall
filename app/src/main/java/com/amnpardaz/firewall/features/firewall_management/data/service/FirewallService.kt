@@ -74,8 +74,8 @@ class FirewallVpnService : VpnService() {
             }
             lastFirewallConnectionStateUseCase.isFirewallConnected().collect { isConnected ->
                 if (isConnected) {
-                    startVpn()
                     startNotification()
+                    startVpn()
                 } else {
                     stopVpn()
                     stopForeground(STOP_FOREGROUND_REMOVE)

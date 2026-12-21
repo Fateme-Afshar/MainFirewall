@@ -29,132 +29,137 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListViewModel
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun AppDetailsPresentation(
-    app: AppInformationUiModel,
-    onBackClick: () -> Unit
+    app: AppInformationModel,
+    onBackClick: () -> Unit,
 ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+
+        // App Information
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp)
         ) {
-
-            // App Information
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
 
 
-                    Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
 
-                    Text(
-                        text = app.appName,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = app.packageName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = "Internet Usage",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                UsageCard(
-                    title = "Total Usage",
-                    usage = app.totalInternetUsage,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = app.appName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
                 )
 
-                UsageCard(
-                    title = "After Firewall",
-                    usage = app.internetUsageAfterFirewall,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = app.packageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-
-            Text(
-                text = "Network Permissions",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column {
-
-                    PermissionItem(
-                        icon = Icons.Default.Wifi,
-                        title = "Wi-Fi Access",
-                        description = "Allow this app to use Wi-Fi",
-                        checked = app.wifiAllowed,
-                        onCheckedChange = {
-
-                        }
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-
-                    PermissionItem(
-                        icon = Icons.Default.SignalCellularAlt,
-                        title = "Mobile Data",
-                        description = "Allow this app to use mobile data",
-                        checked = app.mobileDataAllowed,
-                        onCheckedChange = {}
-                    )
-                }
-            }
-
-            // App UID
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Application UID",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Text(
-                        text = app.uid.toString(),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
             }
         }
+
+        Text(
+            text = "Internet Usage",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            UsageCard(
+                title = "Total Usage",
+                usage = app.totalInternetUsage,
+                modifier = Modifier.weight(1f)
+            )
+
+            UsageCard(
+                title = "After Firewall",
+                usage = app.internetUsageAfterFirewall,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Text(
+            text = "Network Permissions",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column {
+
+                PermissionItem(
+                    icon = Icons.Default.Wifi,
+                    title = "Wi-Fi Access",
+                    description = "Allow this app to use Wi-Fi",
+                    checked = app.wifiAllowed,
+                    onCheckedChange = {
+
+                    }
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                PermissionItem(
+                    icon = Icons.Default.SignalCellularAlt,
+                    title = "Mobile Data",
+                    description = "Allow this app to use mobile data",
+                    checked = app.mobileDataAllowed,
+                    onCheckedChange = {}
+                )
+            }
+        }
+
+        // App UID
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Application UID",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text(
+                    text = app.uid.toString(),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
 
 }
 

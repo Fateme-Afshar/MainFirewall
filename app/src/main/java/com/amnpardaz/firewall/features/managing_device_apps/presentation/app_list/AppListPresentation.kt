@@ -75,7 +75,11 @@ fun AppListPresentation(
 
     val apps by viewModel.appInfoListState.collectAsStateWithLifecycle()
 
-    AppList(modifier, apps,onAppClick)
+    AppList(
+        modifier,
+        apps,
+        onAppClick = onAppClick
+    )
 
 }
 
@@ -210,7 +214,7 @@ fun AppList(
                 AppUsageItem(
                     app = app,
                     onClick = {
-                        onAppClick(app)
+                         onAppClick(app)
                     }
                 )
             }
@@ -256,24 +260,24 @@ fun AppUsageItem(
 
             Spacer(Modifier.width(12.dp))
 
-          /*  Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = app.appName,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            /*  Column(
+                  modifier = Modifier.weight(1f)
+              ) {
+                  Text(
+                      text = app.appName,
+                      fontWeight = FontWeight.SemiBold,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                  )
 
-                Spacer(Modifier.height(4.dp))
+                  Spacer(Modifier.height(4.dp))
 
-                Text(
-                    text = formatInternetUsage(app.totalInternetUsage),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }*/
+                  Text(
+                      text = formatInternetUsage(app.totalInternetUsage),
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant
+                  )
+              }*/
 
             Column(
                 horizontalAlignment = Alignment.End,

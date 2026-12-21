@@ -8,7 +8,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.amnpardaz.firewall.features.firewall_management.presentation.FirewallManagementPresentation
-import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
+import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
+import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_details.AppDetailsPresentation
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListPresentation
 import com.amnpardaz.firewall.features.settings.presentation.SettingsScreenPresentation
@@ -73,7 +74,7 @@ fun AppNavHost(
                 onAppClick = { app ->
                     navController.currentBackStackEntry
                         ?.savedStateHandle
-                        ?.set("selected_app", app)
+                        ?.set("selected_app", app.toAppInformationModel())
 
                     navController.navigate(Screen.AppDetailsScreen.route)
                 }
@@ -89,7 +90,7 @@ fun AppNavHost(
 
             val app = navController.previousBackStackEntry
                 ?.savedStateHandle
-                ?.get<AppInformationUiModel>("selected_app")
+                ?.get<AppInformationModel>("selected_app")
 
             app?.let {
                 AppDetailsPresentation(

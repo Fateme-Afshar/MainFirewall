@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
+import com.amnpardaz.firewall.features.firewall_management.data.observer.LastFirewallConnectionStateObserver
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateLastFirewallConnectionStateUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,7 +21,8 @@ class FirewallManagementViewModel @Inject constructor(
     application: Application,
     private val updateLastFirewallConnectionStateUseCase: UpdateLastFirewallConnectionStateUseCase,
     private val lastFirewallConnectionStateUseCase: LastFirewallConnectionStateUseCase,
-    private val firewallTrafficObserver: FirewallTrafficObserver
+    private val lastFirewallConnectionStateObserver: LastFirewallConnectionStateObserver,
+    private val firewallTrafficObserver: FirewallTrafficObserver,
 ) : AndroidViewModel(application) {
     private val _isFirewallConnectedMutableValue = MutableStateFlow(false)
     val isFirewallConnectedState = _isFirewallConnectedMutableValue.asStateFlow()
@@ -30,6 +32,7 @@ class FirewallManagementViewModel @Inject constructor(
     fun isFirewallConnected() = viewModelScope.launch {
         lastFirewallConnectionStateUseCase.isFirewallConnected().collect {
             _isFirewallConnectedMutableValue.value = it
+            lastFirewallConnectionStateObserver.lastFirewallConnectionSate.value=it
         }
     }
 
@@ -45,6 +48,7 @@ class FirewallManagementViewModel @Inject constructor(
         _isFirewallConnectedMutableValue.update {
             newValue
         }
+        lastFirewallConnectionStateObserver.lastFirewallConnectionSate.value=newValue
         updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(
             newValue
         )

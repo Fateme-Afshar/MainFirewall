@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
+import com.amnpardaz.firewall.core.data.ui.navigation.AppBottomNavigation
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavHost
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavigator
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
@@ -79,7 +80,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startFireWall(this.application)
+
         requestUsagePermission(this)
         checkNotificationPermission()
         enableEdgeToEdge()
@@ -89,7 +90,10 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
 
                 Scaffold(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    bottomBar = {
+                        AppBottomNavigation(navController = navController)
+                    }
                 ) { innerPadding ->
 
                     AppNavHost(
@@ -123,14 +127,7 @@ class MainActivity : ComponentActivity() {
         context.startActivity(intent)
     }
 
-    fun startFireWall(application: Application) {
-        val intent = Intent(application, FirewallVpnService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            application.startForegroundService(intent)
-        } else {
-            application.startService(intent)
-        }
-    }
+
 
     @Composable
     private fun DialogNotGrantedNotificationPermission() {

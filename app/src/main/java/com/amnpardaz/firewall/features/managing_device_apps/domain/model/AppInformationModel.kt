@@ -1,5 +1,9 @@
 package com.amnpardaz.firewall.features.managing_device_apps.domain.model
 
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
+
+@Parcelize
 data class AppInformationModel(
     val uid: Int,
     val appName: String,
@@ -8,4 +12,4 @@ data class AppInformationModel(
     val internetUsageAfterFirewall: Long,
     val mobileDataAllowed: Boolean,
     val wifiAllowed: Boolean
-)
+) : Parcelable
