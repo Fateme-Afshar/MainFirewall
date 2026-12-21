@@ -60,6 +60,9 @@ class FirewallVpnService : VpnService() {
     lateinit var ipListObserver: IpListObserver
 
     @Inject
+    lateinit var ipListUseCase: GetIpListUseCase
+
+    @Inject
     lateinit var lastFirewallConnectionStateUseCase: LastFirewallConnectionStateUseCase
 
     @Inject
@@ -68,11 +71,9 @@ class FirewallVpnService : VpnService() {
     override fun onCreate() {
         super.onCreate()
         firewallServiceScope.launch {
-            ipListObserver.ipListValueSate().collect { ipList ->
+            ipListUseCase.ipList().collect { ipList ->
                 blockedIps = ipList.toSet()
-                if (vpnInterface != null) {
-                    startVpn()
-                }
+                startVpn()
             }
         }
         firewallServiceScope.launch {
@@ -105,129 +106,206 @@ class FirewallVpnService : VpnService() {
     private var blockedCount = 0L
     private var analyzedCount = 0L
 
-    private suspend fun startVpn() {
+    private fun startVpn() {
 
-        packetJob?.cancel()
-        vpnInterface?.close()
         vpnInterface = null
 
-
-        val currentBlockedIps = rulesMutex.withLock {
-            blockedIps.toSet()
-        }
-
-        if (currentBlockedIps.isEmpty()) {
-            Log.d(TAG, "No blocked IPs configured")
-            return
-        }
-
-        val tunBuilder = Builder()
+        val builder = Builder()
             .setSession("My Firewall")
             .setMtu(1500)
             .addAddress("10.0.0.2", 32)
+        //.addRoute("0.0.0.0", 0)
 
-        try {
+        blockedIps.forEach { ip ->
+            if (isValidIPv4(ip)) {
+                builder.addRoute(ip, 32)
+            } else {
+                Log.w(TAG, "Invalid IP address: $ip")
+            }
+        }
 
-            currentBlockedIps.forEach { ip ->
-                if (!isValidIPv4(ip)) {
-                    Log.w(TAG, "Invalid IP address: $ip")
-                    return@forEach
+        val tun = builder.establish() ?: return
+        vpnInterface = tun
+        blockedCount = 0
+        analyzedCount = 0
+
+        startNotificationUpdates()
+
+        packetJob = serviceScope.launch {
+
+            val input = FileInputStream(tun.fileDescriptor)
+            val packet = ByteArray(32767)
+
+            try {
+
+                while (isActive) {
+
+                    val length = input.read(packet)
+
+                    if (length <= 0) continue
+
+                    analyzedCount++
+
+                    val info = IPv4PacketParser.parse(
+                        packet,
+                        length
+                    ) ?: continue
+
+                    val isBlocked = rulesMutex.withLock {
+                        info.destinationIp in blockedIps
+                    }
+
+                    if (isBlocked) {
+
+                        blockedCount++
+
+                        Log.d(TAG, "BLOCKED: ${info.destinationIp}")
+
+                        continue
+                    }
+
+                    Log.d(
+                        TAG,
+                        "ALLOWED: ${info.destinationIp}, " +
+                                "Protocol: ${info.protocol}"
+                    )
                 }
-                tunBuilder.addRoute(ip, 32)
-            }
 
-            val tun = tunBuilder.establish()
+            } catch (e: IOException) {
 
-            if (tun == null) {
-                Log.e(TAG, "Failed to establish VPN interface")
-                return
-            }
-
-            vpnInterface = tun
-
-            blockedCount = 0
-            analyzedCount = 0
-
-            startNotificationUpdates()
-
-            packetJob = serviceScope.launch(Dispatchers.IO) {
-
-                val input = ParcelFileDescriptor.AutoCloseInputStream(tun)
-                val packet = ByteArray(32767)
-
-                try {
-
-                    while (isActive) {
-
-                        val length = input.read(packet)
-
-                        // End of stream
-                        if (length == -1) break
-
-                        // Ignore empty reads
-                        if (length == 0) continue
-
-                        analyzedCount++
-
-                        val info = IPv4PacketParser.parse(
-                            packet,
-                            length
-                        ) ?: continue
-
-                        // All packets entering this VPN should match
-                        // one of the blocked destination routes.
-                        val isBlocked = info.destinationIp in currentBlockedIps
-
-                        if (isBlocked) {
-
-                            blockedCount++
-
-                            Log.d(
-                                TAG,
-                                "BLOCKED: ${info.destinationIp} | " +
-                                        "Protocol: ${info.protocol}"
-                            )
-
-                            // Drop packet
-                            continue
-                        }
-
-                        Log.w(
-                            TAG,
-                            "Unexpected packet in VPN: ${info.destinationIp}"
-                        )
-                    }
-
-                } catch (e: IOException) {
-
-                    if (isActive) {
-                        Log.e(TAG, "Packet reader error", e)
-                    }
-
-                } finally {
-
-                    try {
-                        input.close()
-                    } catch (e: IOException) {
-                        Log.e(TAG, "Error closing VPN input", e)
-                    }
-
-                    if (vpnInterface === tun) {
-                        vpnInterface = null
-                    }
-
-                    Log.d(TAG, "VPN packet reader stopped")
+                if (isActive) {
+                    Log.e(TAG, "Packet reader error", e)
                 }
+
+            } finally {
+                input.close()
             }
-
-        } catch (e: Exception) {
-
-            Log.e(TAG, "VPN initialization failed", e)
-
-            vpnInterface?.close()
-            vpnInterface = null
         }
     }
+
+    /* private suspend fun startVpn() {
+
+         packetJob?.cancel()
+         vpnInterface?.close()
+         vpnInterface = null
+
+
+         val currentBlockedIps = rulesMutex.withLock {
+             blockedIps.toSet()
+         }
+
+         if (currentBlockedIps.isEmpty()) {
+             Log.d(TAG, "No blocked IPs configured")
+             return
+         }
+
+         val tunBuilder = Builder()
+             .setSession("My Firewall")
+             .setMtu(1500)
+             .addAddress("10.0.0.2", 32)
+
+         try {
+
+             currentBlockedIps.forEach { ip ->
+                 if (!isValidIPv4(ip)) {
+                     Log.w(TAG, "Invalid IP address: $ip")
+                     return@forEach
+                 }
+                 tunBuilder.addRoute(ip, 32)
+             }
+
+             val tun = tunBuilder.establish()
+
+             if (tun == null) {
+                 Log.e(TAG, "Failed to establish VPN interface")
+                 return
+             }
+
+             vpnInterface = tun
+
+             blockedCount = 0
+             analyzedCount = 0
+
+             startNotificationUpdates()
+
+             packetJob = serviceScope.launch(Dispatchers.IO) {
+
+                 val input = ParcelFileDescriptor.AutoCloseInputStream(tun)
+                 val packet = ByteArray(32767)
+
+                 try {
+
+                     while (isActive) {
+
+                         val length = input.read(packet)
+
+                         // End of stream
+                         if (length == -1) break
+
+                         // Ignore empty reads
+                         if (length == 0) continue
+
+                         analyzedCount++
+
+                         val info = IPv4PacketParser.parse(
+                             packet,
+                             length
+                         ) ?: continue
+
+                         // All packets entering this VPN should match
+                         // one of the blocked destination routes.
+                         val isBlocked = info.destinationIp in currentBlockedIps
+
+                         if (isBlocked) {
+
+                             blockedCount++
+
+                             Log.d(
+                                 TAG,
+                                 "BLOCKED: ${info.destinationIp} | " +
+                                         "Protocol: ${info.protocol}"
+                             )
+
+                             // Drop packet
+                             continue
+                         }
+
+                         Log.w(
+                             TAG,
+                             "Unexpected packet in VPN: ${info.destinationIp}"
+                         )
+                     }
+
+                 } catch (e: IOException) {
+
+                     if (isActive) {
+                         Log.e(TAG, "Packet reader error", e)
+                     }
+
+                 } finally {
+
+                     try {
+                         input.close()
+                     } catch (e: IOException) {
+                         Log.e(TAG, "Error closing VPN input", e)
+                     }
+
+                     if (vpnInterface === tun) {
+                         vpnInterface = null
+                     }
+
+                     Log.d(TAG, "VPN packet reader stopped")
+                 }
+             }
+
+         } catch (e: Exception) {
+
+             Log.e(TAG, "VPN initialization failed", e)
+
+             vpnInterface?.close()
+             vpnInterface = null
+         }
+     }*/
 
     private fun isValidIPv4(ip: String): Boolean {
         val parts = ip.split(".")
@@ -340,15 +418,9 @@ class FirewallVpnService : VpnService() {
             firewallServiceScope.launch {
                 updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
             }
+            vpnInterface?.close()
             stopVpn()
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-        } else {
-            /*startNotification()
-            firewallServiceScope.launch {
-                updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(true)
-                startVpn()
-            }*/
         }
 
         return START_NOT_STICKY
@@ -405,7 +477,11 @@ class FirewallVpnService : VpnService() {
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
