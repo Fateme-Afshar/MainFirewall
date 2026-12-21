@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
@@ -42,6 +43,7 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class FirewallVpnService : VpnService() {
+    private val ipListServiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val firewallServiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
@@ -70,7 +72,7 @@ class FirewallVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        firewallServiceScope.launch {
+        ipListServiceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
                 blockedIps = ipList.toSet()
                 startVpn()
@@ -83,8 +85,8 @@ class FirewallVpnService : VpnService() {
                     startVpn()
                 } else {
                     stopVpn()
+                    stopNotification()
                     stopForeground(STOP_FOREGROUND_REMOVE)
-                    //stopSelf()
                 }
             }
         }
@@ -420,7 +422,9 @@ class FirewallVpnService : VpnService() {
             }
             vpnInterface?.close()
             stopVpn()
+            stopNotification()
             stopForeground(STOP_FOREGROUND_REMOVE)
+
         }
 
         return START_NOT_STICKY
@@ -446,9 +450,17 @@ class FirewallVpnService : VpnService() {
         Log.d(TAG, "VPN stopped")
     }
 
+    private fun stopNotification() {
+        val notificationManager =
+            getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
+        notificationManager.cancel(NOTIFICATION_ID)
+    }
+
     override fun onDestroy() {
 
         stopVpn()
+        stopNotification()
         serviceScope.cancel()
         firewallServiceScope.cancel()
         super.onDestroy()
