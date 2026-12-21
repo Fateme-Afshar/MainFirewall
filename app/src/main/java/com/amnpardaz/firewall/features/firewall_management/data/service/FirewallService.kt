@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -75,7 +76,7 @@ class FirewallVpnService : VpnService() {
         ipListServiceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
                 blockedIps = ipList.toSet()
-                startVpn()
+               updateRoutes()
             }
         }
         firewallServiceScope.launch {
@@ -108,6 +109,88 @@ class FirewallVpnService : VpnService() {
     private var blockedCount = 0L
     private var analyzedCount = 0L
 
+    private suspend fun updateRoutes() {
+
+        val builder = Builder()
+            .setSession("My Firewall")
+            .setMtu(1500)
+            .addAddress("10.0.0.2", 32)
+
+        blockedIps.forEach { ip ->
+            if (isValidIPv4(ip)) {
+                builder.addRoute(ip, 32)
+            } else {
+                Log.w(TAG, "Invalid IP address: $ip")
+            }
+        }
+
+        // Establish new VPN interface with updated routes
+        val newTun = builder.establish() ?: return
+
+        // Stop previous packet reader
+        packetJob?.cancelAndJoin()
+
+        // Close previous interface
+        vpnInterface?.close()
+
+        // Replace interface
+        vpnInterface = newTun
+
+        // Reset packet reader
+        blockedCount = 0
+        analyzedCount = 0
+
+        // Start reading packets on new interface
+        startPacketReader(newTun)
+    }
+
+    private fun startPacketReader(tun: ParcelFileDescriptor) {
+
+        packetJob = serviceScope.launch {
+
+            val input = FileInputStream(tun.fileDescriptor)
+            val packet = ByteArray(32767)
+
+            try {
+                while (isActive) {
+
+                    val length = input.read(packet)
+
+                    if (length <= 0) continue
+
+                    analyzedCount++
+
+                    val info = IPv4PacketParser.parse(
+                        packet,
+                        length
+                    ) ?: continue
+
+                    val isBlocked = rulesMutex.withLock {
+                        info.destinationIp in blockedIps
+                    }
+
+                    if (isBlocked) {
+                        blockedCount++
+                        Log.d(TAG, "BLOCKED: ${info.destinationIp}")
+                        continue
+                    }
+
+                    Log.d(
+                        TAG,
+                        "ALLOWED: ${info.destinationIp}, Protocol: ${info.protocol}"
+                    )
+                }
+
+            } catch (e: IOException) {
+                if (isActive) {
+                    Log.e(TAG, "Packet reader error", e)
+                }
+            } finally {
+                input.close()
+            }
+        }
+    }
+
     private fun startVpn() {
 
         vpnInterface = null
@@ -127,6 +210,7 @@ class FirewallVpnService : VpnService() {
         }
 
         val tun = builder.establish() ?: return
+
         vpnInterface = tun
         blockedCount = 0
         analyzedCount = 0

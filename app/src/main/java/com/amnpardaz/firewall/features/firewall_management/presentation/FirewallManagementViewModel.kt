@@ -48,7 +48,7 @@ class FirewallManagementViewModel @Inject constructor(
         _isFirewallConnectedMutableValue.update {
             newValue
         }
-       // lastFirewallConnectionStateObserver.lastFirewallConnectionSate.value=newValue
+        lastFirewallConnectionStateObserver.lastFirewallConnectionSate.value=newValue
         updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(
             newValue
         )
