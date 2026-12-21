@@ -1,6 +1,5 @@
 package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_details
 
-import android.widget.ImageView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,13 +34,8 @@ import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInform
 @Composable
 fun AppDetailsPresentation(
     app: AppInformationUiModel,
-    onWifiPermissionChanged: (Boolean) -> Unit,
-    onMobilePermissionChanged: (Boolean) -> Unit,
-    modifier: Modifier,
     onBackClick: () -> Unit
 ) {
-
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -61,17 +55,7 @@ fun AppDetailsPresentation(
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    AndroidView(
-                        factory = { context ->
-                            ImageView(context).apply {
-                                scaleType = ImageView.ScaleType.FIT_CENTER
-                            }
-                        },
-                        update = { imageView ->
-                            imageView.setImageDrawable(app.icon)
-                        },
-                        modifier = Modifier.size(72.dp)
-                    )
+
 
                     Spacer(Modifier.height(12.dp))
 
@@ -129,7 +113,9 @@ fun AppDetailsPresentation(
                         title = "Wi-Fi Access",
                         description = "Allow this app to use Wi-Fi",
                         checked = app.wifiAllowed,
-                        onCheckedChange = onWifiPermissionChanged
+                        onCheckedChange = {
+
+                        }
                     )
 
                     HorizontalDivider(
@@ -141,7 +127,7 @@ fun AppDetailsPresentation(
                         title = "Mobile Data",
                         description = "Allow this app to use mobile data",
                         checked = app.mobileDataAllowed,
-                        onCheckedChange = onMobilePermissionChanged
+                        onCheckedChange = {}
                     )
                 }
             }

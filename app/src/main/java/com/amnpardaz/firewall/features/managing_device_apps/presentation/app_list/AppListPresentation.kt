@@ -3,7 +3,9 @@ package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_li
 import android.annotation.SuppressLint
 import android.app.Application
 import android.graphics.drawable.Drawable
+import android.widget.ImageView
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +21,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,14 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amnpardaz.firewall.core.data.ui.navigation.Screen
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import java.util.Locale
 
@@ -55,7 +65,8 @@ import java.util.Locale
 @Composable
 fun AppListPresentation(
     modifier: Modifier = Modifier,
-    viewModel: AppListViewModel = hiltViewModel()
+    viewModel: AppListViewModel = hiltViewModel(),
+    onAppClick: (AppInformationUiModel) -> Unit
 ) {
 
     LaunchedEffect(viewModel) {
@@ -64,14 +75,15 @@ fun AppListPresentation(
 
     val apps by viewModel.appInfoListState.collectAsStateWithLifecycle()
 
-    AppList(modifier, apps)
+    AppList(modifier, apps,onAppClick)
 
 }
 
 @Composable
 fun AppList(
     modifier: Modifier = Modifier,
-    apps: List<AppInformationUiModel>
+    apps: List<AppInformationUiModel>,
+    onAppClick: (AppInformationUiModel) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
 
@@ -191,39 +203,14 @@ fun AppList(
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(displayedApps) { app ->
+            items(
+                items = displayedApps,
+                key = { it.packageName }
+            ) { app ->
                 AppUsageItem(
                     app = app,
-                    onWifiChange = { allowed ->
-
-                        /*     val intent = Intent(
-                                 application,
-                                 FirewallVpnService::class.java
-                             ).apply {
-                                 action = FirewallVpnService.ACTION_UPDATE_APPS
-                                 putExtra(
-                                     FirewallVpnService.EXTRA_PACKAGES,
-                                     app.packageName
-                                 )
-                             }
-
-                             application.startService(intent)*/
-                    },
-
-                    onMobileChange = { allowed ->
-
-                        /*  val intent = Intent(
-                              application,
-                              FirewallVpnService::class.java
-                          ).apply {
-                              action = FirewallVpnService.ACTION_UPDATE_APPS
-                              putExtra(
-                                  FirewallVpnService.EXTRA_PACKAGES,
-                                  app.packageName
-                              )
-                          }
-
-                          application.startService(intent)*/
+                    onClick = {
+                        onAppClick(app)
                     }
                 )
             }
@@ -241,99 +228,106 @@ enum class UsageFilter {
 @Composable
 fun AppUsageItem(
     app: AppInformationUiModel,
-    onWifiChange: (Boolean) -> Unit,
-    onMobileChange: (Boolean) -> Unit
+    onClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(3.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
 
-            // Application information
-            Row(
-                verticalAlignment = Alignment.CenterVertically
+            AndroidView(
+                factory = { ImageView(it) },
+                update = {
+                    it.setImageDrawable(app.icon)
+                },
+                modifier = Modifier.size(44.dp)
+            )
+
+            Spacer(Modifier.width(12.dp))
+
+          /*  Column(
+                modifier = Modifier.weight(1f)
             ) {
-                Image(
-                    bitmap = app.icon.toComposeBitmap(),
-                    contentDescription = app.appName,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                Text(
+                    text = app.appName,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.height(4.dp))
 
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = app.appName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                Text(
+                    text = formatInternetUsage(app.totalInternetUsage),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }*/
 
-                    Text(
-                        text = app.packageName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 12.dp)
-            )
-
-            // Network statistics
-            Text(
-                text = "Network Usage",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                UsageInfo(
-                    title = "Total",
-                    value = formatBytes(app.totalInternetUsage)
+                NetworkStatus(
+                    label = "Wi-Fi",
+                    allowed = app.wifiAllowed
+                )
+
+                NetworkStatus(
+                    label = "Mobile",
+                    allowed = app.mobileDataAllowed
                 )
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 12.dp)
-            )
+            Spacer(Modifier.width(8.dp))
 
-            // Firewall settings
-            Text(
-                text = "Network Access",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            NetworkSwitch(
-                title = "Wi-Fi",
-                checked = app.wifiAllowed,
-                onCheckedChange = onWifiChange
-            )
-
-            NetworkSwitch(
-                title = "Mobile Data",
-                checked = app.mobileDataAllowed,
-                onCheckedChange = onMobileChange
+            Icon(
+                imageVector = Icons.AutoMirrored.Default.KeyboardArrowRight,
+                contentDescription = "App details",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Composable
+private fun NetworkStatus(
+    label: String,
+    allowed: Boolean
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = if (allowed)
+                Icons.Default.CheckCircle
+            else
+                Icons.Default.Block,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = if (allowed)
+                Color(0xFF2EAD68)
+            else
+                MaterialTheme.colorScheme.error
+        )
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

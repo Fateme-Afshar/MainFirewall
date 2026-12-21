@@ -42,12 +42,6 @@ class FirewallVpnService : VpnService() {
 
     companion object {
 
-        const val ACTION_UPDATE_IPS =
-            "com.amnpardaz.firewall.ACTION_UPDATE_IPS"
-
-        const val ACTION_START_VPN =
-            "com.amnpardaz.firewall.ACTION_START_VPN"
-
         const val ACTION_STOP_VPN =
             "com.amnpardaz.firewall.ACTION_STOP_VPN"
 
@@ -113,7 +107,7 @@ class FirewallVpnService : VpnService() {
         val tunBuilder = Builder()
             .setSession("My Firewall")
             .setMtu(1500)
-           // .addAddress("10.0.0.2", 32)
+            .addAddress("10.0.0.2", 32)
           //  .addRoute("0.0.0.0", 0)
 
         blockedIps.forEach { ip ->
@@ -251,28 +245,6 @@ class FirewallVpnService : VpnService() {
     ): Int {
 
         when (intent?.action) {
-
-            ACTION_UPDATE_IPS -> {
-
-                val ips = intent.getStringArrayListExtra(EXTRA_IPS)
-                    ?: arrayListOf()
-
-                serviceScope.launch {
-
-                    try {
-                        rulesMutex.withLock {
-                            // updateBlockedIpsUseCase(ips)
-                            blockedIps = ips.toSet()
-                        }
-
-                        Log.d(TAG, "IP rules updated: ${blockedIps.size}")
-
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to update IP rules", e)
-                    }
-                }
-            }
-
             ACTION_STOP_VPN -> {
                 firewallServiceScope.launch {
                     updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
