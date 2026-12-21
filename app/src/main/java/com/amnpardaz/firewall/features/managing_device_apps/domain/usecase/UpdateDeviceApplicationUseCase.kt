@@ -17,7 +17,9 @@ class UpdateDeviceApplicationUseCase @Inject constructor(private val repository:
         repository.get(packageName).collect { appInformationModel ->
 
             val trafficNewValue = appInformationModel.internetUsageAfterFirewall
+            val totalInternetUsage = appInformationModel.totalInternetUsage
             repository.updateInternetUsageAfterFirewall(packageName, trafficNewValue + trafficSize)
+            repository.updateTotalInternetUsage(packageName, trafficNewValue + totalInternetUsage)
         }
     }
 

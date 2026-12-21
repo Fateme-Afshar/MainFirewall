@@ -29,6 +29,11 @@ interface AppInformationDao : BaseDao<AppInformationEntity> {
         internetUsageAfterFirewall: Long,
         packageName: String
     ): Int
+    @Query(" UPDATE app_information SET totalInternetUsage =:totalInternetUsage WHERE packageName =:packageName ")
+    suspend fun updateTotalInternetUsage(
+        totalInternetUsage: Long,
+        packageName: String
+    ): Int
 
     @Query(" UPDATE app_information SET mobileDataAllowed = :isMobileDataAllowed WHERE packageName = :packageName")
     suspend fun updateMobileDataAllowedState(packageName: String,isMobileDataAllowed : Boolean): Int

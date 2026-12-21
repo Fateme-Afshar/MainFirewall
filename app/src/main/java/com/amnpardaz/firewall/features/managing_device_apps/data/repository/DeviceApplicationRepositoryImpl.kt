@@ -34,6 +34,11 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     ): Int =
         appInformationDao.updateInternetUsageAfterFirewall(internetUsageAfterFirewall, packageName)
 
+    override suspend fun updateTotalInternetUsage(
+        packageName: String,
+        totalInternetUsage: Long
+    ): Int = appInformationDao.updateTotalInternetUsage(totalInternetUsage,packageName)
+
     override suspend fun updateMobileDataState(
         packageName: String,
         mobileDataAllowed: Boolean

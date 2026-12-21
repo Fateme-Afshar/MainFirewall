@@ -13,6 +13,10 @@ interface DeviceApplicationRepository {
         packageName: String,
         internetUsageAfterFirewall: Long
     ): Int
+    suspend fun updateTotalInternetUsage(
+        packageName: String,
+        totalInternetUsage: Long
+    ): Int
     suspend fun updateMobileDataState(packageName: String,mobileDataAllowed: Boolean): Int
     suspend fun deleteAppWithPackageName(packageName : String): Int
     suspend fun deleteAll(): Int

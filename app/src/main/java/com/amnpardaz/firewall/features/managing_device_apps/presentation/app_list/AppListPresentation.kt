@@ -95,21 +95,35 @@ fun AppList(
         mutableStateOf(UsageFilter.ALL)
     }
 
-    var visibleItemsCount by remember {
-        mutableIntStateOf(apps.size)
-    }
-    val displayedApps = buildList {
-        addAll(apps)
-    }
-
-    LaunchedEffect(searchQuery, selectedFilter) {
-        visibleItemsCount = apps.size
-    }
-
     var isFilterMenuExpanded by remember {
         mutableStateOf(false)
     }
 
+    val filteredApps = remember(apps, searchQuery, selectedFilter) {
+
+        val searchedApps = apps.filter { app ->
+            app.appName.contains(searchQuery.trim(), ignoreCase = true) ||
+                    app.packageName.contains(searchQuery.trim(), ignoreCase = true)
+        }
+
+
+        when (selectedFilter) {
+
+            UsageFilter.ALL -> searchedApps
+
+            UsageFilter.HIGHEST_USAGE -> searchedApps.sortedByDescending {
+                it.totalInternetUsage
+            }
+
+            UsageFilter.LOWEST_USAGE -> searchedApps.sortedBy {
+                it.totalInternetUsage
+            }
+
+            UsageFilter.ZERO_USAGE -> searchedApps.filter {
+                it.totalInternetUsage == 0L
+            }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize()
@@ -126,9 +140,9 @@ fun AppList(
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
-                    TextButton(onClick = {
-                        searchQuery = ""
-                    }) {
+                    TextButton(
+                        onClick = { searchQuery = "" }
+                    ) {
                         Text("Clear")
                     }
                 }
@@ -195,32 +209,36 @@ fun AppList(
         }
 
         Text(
-            text = "${apps.size} applications found",
+            text = "${filteredApps.size} applications found",
             modifier = Modifier.padding(16.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         HorizontalDivider()
+
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+
             items(
-                items = displayedApps,
+                items = filteredApps,
                 key = { it.packageName }
             ) { app ->
+
                 AppUsageItem(
                     app = app,
                     onClick = {
-                         onAppClick(app)
+                        onAppClick(app)
                     }
                 )
             }
         }
     }
 }
+
 
 enum class UsageFilter {
     ALL,
@@ -260,7 +278,7 @@ fun AppUsageItem(
 
             Spacer(Modifier.width(12.dp))
 
-            /*  Column(
+              Column(
                   modifier = Modifier.weight(1f)
               ) {
                   Text(
@@ -271,13 +289,7 @@ fun AppUsageItem(
                   )
 
                   Spacer(Modifier.height(4.dp))
-
-                  Text(
-                      text = formatInternetUsage(app.totalInternetUsage),
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant
-                  )
-              }*/
+              }
 
             Column(
                 horizontalAlignment = Alignment.End,
