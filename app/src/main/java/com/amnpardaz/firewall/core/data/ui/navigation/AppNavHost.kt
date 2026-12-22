@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -47,6 +48,7 @@ fun AppNavHost(
         }
     }
 
+    val saveableStateHolder = rememberSaveableStateHolder()
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -71,15 +73,17 @@ fun AppNavHost(
         }
 
         composable(Screen.AppList.route) {
-            AppListPresentation(
-                onAppClick = { app ->
-                    navController.currentBackStackEntry
-                        ?.savedStateHandle
-                        ?.set("selected_app", app.toAppInformationModel())
+            saveableStateHolder.SaveableStateProvider(Screen.AppList.route) {
+                AppListPresentation(
+                    onAppClick = { app ->
+                        navController.currentBackStackEntry
+                            ?.savedStateHandle
+                            ?.set("selected_app", app.toAppInformationModel())
 
-                    navController.navigate(Screen.AppDetailsScreen.route)
-                }
-            )
+                        navController.navigate(Screen.AppDetailsScreen.route)
+                    }
+                )
+            }
         }
 
         composable(Screen.Setting.route) {

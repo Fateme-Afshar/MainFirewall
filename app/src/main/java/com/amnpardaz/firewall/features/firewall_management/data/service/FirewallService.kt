@@ -214,7 +214,6 @@ class FirewallVpnService : VpnService() {
                         else -> null
                     } ?: continue
 
-                    // 1. Identify application
                     val uid = getApplicationUid(info)
 
                     if (uid == -1) {
@@ -230,7 +229,6 @@ class FirewallVpnService : VpnService() {
                             .addAndGet(length.toLong())
                     }
 
-                    // 3. Check IP blocking rules
                     val isBlocked = info.destinationIp in blockedIps
 
                     if (isBlocked) {
@@ -242,7 +240,6 @@ class FirewallVpnService : VpnService() {
                         continue
                     }
 
-                    // 4. Check application network permission
                     val isAllowedOnNetwork =
                         isAppAllowedOnCurrentNetwork(packageName, getCurrentNetworkType())
 
@@ -255,6 +252,7 @@ class FirewallVpnService : VpnService() {
 
                     // 5. Traffic is allowed
                     allowedCount.incrementAndGet()
+                    //todo forward traffic
                 }
 
             } catch (e: IOException) {
@@ -285,7 +283,6 @@ class FirewallVpnService : VpnService() {
     private fun startUsageUpdater(){
         serviceScope.launch {
             while (isActive){
-                //delay(5000.milliseconds)
                 val snapshot = pendingUsage.entries.map { entry ->
                     entry.key to entry.value.get()
                 }
@@ -466,6 +463,7 @@ class FirewallVpnService : VpnService() {
             stopNotification()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+            serviceScope.cancel()
             return START_NOT_STICKY
         }
 
