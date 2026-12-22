@@ -223,16 +223,6 @@ class FirewallVpnService : VpnService() {
 
                     val packageNames = getApplicationPackages(uid)
 
-                    // 2. Update application usage
-                    serviceScope.launch(Dispatchers.IO) {
-                        packageNames.forEach { item ->
-                            updateDeviceApplicationUseCase.updateInternetUsageAfterFirewall(
-                                item,
-                                length.toLong()
-                            )
-                        }
-                    }
-
                     packageNames.forEach { item ->
                         pendingUsage
                             .getOrDefault(item, AtomicLong(0))
