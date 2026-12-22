@@ -1,10 +1,8 @@
 package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list
 
 import android.annotation.SuppressLint
-import android.app.Application
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -44,9 +43,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -57,7 +56,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.amnpardaz.firewall.core.data.ui.navigation.Screen
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import java.util.Locale
 
@@ -99,6 +97,12 @@ fun AppList(
         mutableStateOf(false)
     }
 
+    var visibleItemCount by remember { mutableIntStateOf(20) }
+
+    LaunchedEffect(searchQuery, selectedFilter) {
+        visibleItemCount = 20
+    }
+
     val filteredApps = remember(apps, searchQuery, selectedFilter) {
 
         val searchedApps = apps.filter { app ->
@@ -123,6 +127,23 @@ fun AppList(
                 it.totalInternetUsage == 0L
             }
         }
+    }
+
+    val displayedApps = remember(filteredApps, visibleItemCount) {
+        filteredApps.take(visibleItemCount)
+    }
+
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(listState, filteredApps.size, visibleItemCount) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .collect { lastVisibleIndex ->
+                if (lastVisibleIndex != null && lastVisibleIndex >= visibleItemCount - 5) {
+                    if (visibleItemCount < filteredApps.size) {
+                        visibleItemCount = (visibleItemCount + 20).coerceAtMost(filteredApps.size)
+                    }
+                }
+            }
     }
 
     Column(
@@ -209,7 +230,7 @@ fun AppList(
         }
 
         Text(
-            text = "${filteredApps.size} applications found",
+            text = "${filteredApps.size} applications found (${displayedApps.size} shown)",
             modifier = Modifier.padding(16.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -218,13 +239,14 @@ fun AppList(
         HorizontalDivider()
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
 
             items(
-                items = filteredApps,
+                items = displayedApps,
                 key = { it.packageName }
             ) { app ->
 

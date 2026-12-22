@@ -12,15 +12,18 @@ import android.os.Process
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.application
 import androidx.lifecycle.viewModelScope
+import com.amnpardaz.firewall.core.domain.usecase.GetNetworkTypeUseCase
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.repository.DeviceApplicationRepositoryImpl
+import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.GetAllApplicationInformationListUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,7 +31,8 @@ import javax.inject.Inject
 @HiltViewModel
 class AppListViewModel @Inject constructor(
     application: Application,
-    private val repository: DeviceApplicationRepositoryImpl
+    private val repository: DeviceApplicationRepositoryImpl,
+    private val getNetworkTypeUseCase: GetNetworkTypeUseCase
 ) : AndroidViewModel(application) {
     private val packageManager = application.packageManager
     private val _appInfoList = MutableStateFlow<List<AppInformationUiModel>>(emptyList())
@@ -40,7 +44,7 @@ class AppListViewModel @Inject constructor(
             val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
             try {
                 repository.getAll().collect { appList ->
-                    if(appList.isEmpty()){
+                    if (appList.isEmpty()) {
                         val appInfoList: List<AppInformationUiModel> = apps.mapNotNull {
                             if (it.applicationInfo == null) return@mapNotNull null
 
@@ -53,8 +57,8 @@ class AppListViewModel @Inject constructor(
                                 totalInternetUsage = totalInternetUsage,
                                 internetUsageAfterFirewall = 0,
                                 icon = packageManager.getApplicationIcon(it.applicationInfo!!),
-                                mobileDataAllowed = false,
-                                wifiAllowed = false,
+                                mobileDataAllowed = true,
+                                wifiAllowed = true,
                                 uid = it.applicationInfo!!.uid,
                             )
                         }
@@ -82,75 +86,81 @@ class AppListViewModel @Inject constructor(
         context: Context,
         packageName: String
     ): Long {
+        return try {
+            if (!hasUsagePermission(context)) return 0L
 
-        val packageManager = context.packageManager
+            val packageManager = context.packageManager
+            val packageInfo = packageManager.getPackageInfo(packageName, 0)
+            val appInfo = packageManager.getApplicationInfo(packageName, 0)
 
-        val packageInfo = packageManager.getPackageInfo(packageName, 0)
-        val appInfo = packageManager.getApplicationInfo(packageName, 0)
+            val startTime = packageInfo.firstInstallTime
+            val endTime = System.currentTimeMillis()
+            val uid = appInfo.uid
 
-        val startTime = packageInfo.firstInstallTime
+            val manager = context.getSystemService(
+                Context.NETWORK_STATS_SERVICE
+            ) as NetworkStatsManager
 
-        val endTime = System.currentTimeMillis()
+            var download = 0L
+            var upload = 0L
 
-        val uid = appInfo.uid
+            val mobileDataSate = manager.queryDetailsForUid(
+                ConnectivityManager.TYPE_MOBILE,
+                null,
+                startTime,
+                endTime,
+                uid
+            )
 
-        val manager = context.getSystemService(
-            Context.NETWORK_STATS_SERVICE
-        ) as NetworkStatsManager
+            val wifiState = manager.queryDetailsForUid(
+                ConnectivityManager.TYPE_WIFI,
+                null,
+                startTime,
+                endTime,
+                uid
+            )
 
-        var download = 0L
-        var upload = 0L
+            val bucket = NetworkStats.Bucket()
 
-        val mobileDataSate = manager.queryDetailsForUid(
-            ConnectivityManager.TYPE_MOBILE,
-            null,
-            startTime,
-            endTime,
-            uid
-        )
+            mobileDataSate.use { stats ->
+                while (stats.hasNextBucket()) {
+                    stats.getNextBucket(bucket)
 
-        val wifiState = manager.queryDetailsForUid(
-            ConnectivityManager.TYPE_WIFI,
-            null,
-            startTime,
-            endTime,
-            uid
-        )
-
-        val bucket = NetworkStats.Bucket()
-
-        mobileDataSate.use { stats ->
-            while (stats.hasNextBucket()) {
-                stats.getNextBucket(bucket)
-
-                download += bucket.rxBytes
-                upload += bucket.txBytes
+                    download += bucket.rxBytes
+                    upload += bucket.txBytes
+                }
             }
-        }
 
-        wifiState.use { stats ->
-            while (stats.hasNextBucket()) {
-                stats.getNextBucket(bucket)
+            wifiState.use { stats ->
+                while (stats.hasNextBucket()) {
+                    stats.getNextBucket(bucket)
 
-                download += bucket.rxBytes
-                upload += bucket.txBytes
+                    download += bucket.rxBytes
+                    upload += bucket.txBytes
+                }
             }
-        }
 
-        return download + upload
+            download + upload
+        } catch (e: Exception) {
+            0L
+        }
     }
 
     fun hasUsagePermission(context: Context): Boolean {
-        val appOps = context.getSystemService(
-            Context.APP_OPS_SERVICE
-        ) as AppOpsManager
+        return try {
+            val appOps = context.getSystemService(
+                Context.APP_OPS_SERVICE
+            ) as AppOpsManager
 
-        val mode = appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            context.packageName
-        )
+            val mode = appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
 
-        return mode == AppOpsManager.MODE_ALLOWED
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) {
+            false
+        }
     }
 }

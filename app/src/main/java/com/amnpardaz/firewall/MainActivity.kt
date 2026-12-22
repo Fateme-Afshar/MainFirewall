@@ -83,8 +83,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startFireWall(this)
-        requestUsagePermission(this)
         checkNotificationPermission()
         enableEdgeToEdge()
 
@@ -219,28 +217,22 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    fun requestUsagePermission(context: Context) {
-        if (!hasUsageStatsPermission(context)) {
-            val intent = Intent(
-                Settings.ACTION_USAGE_ACCESS_SETTINGS
+    fun hasUsageStatsPermission(context: Context): Boolean {
+        return try {
+            val appOps = context.getSystemService(
+                Context.APP_OPS_SERVICE
+            ) as AppOpsManager
+
+            val mode = appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
             )
 
-            context.startActivity(intent)
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) {
+            false
         }
-    }
-
-    fun hasUsageStatsPermission(context: Context): Boolean {
-        val appOps = context.getSystemService(
-            Context.APP_OPS_SERVICE
-        ) as AppOpsManager
-
-        val mode = appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            context.packageName
-        )
-
-        return mode == AppOpsManager.MODE_ALLOWED
     }
 
     override fun onStart() {

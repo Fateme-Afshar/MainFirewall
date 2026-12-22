@@ -44,9 +44,21 @@ fun FirewallManagementPresentation(
     viewModel: FirewallManagementViewModel = hiltViewModel()
 ) {
 
+    val isConnected by viewModel.isFirewallConnectedState
+        .collectAsStateWithLifecycle()
+
+    val firewallTraffic by viewModel.firewallTrafficState
+        .collectAsStateWithLifecycle()
+
     LaunchedEffect(Unit) {
         viewModel.isFirewallConnected()
         viewModel.observeFirewallTrafficValue()
+    }
+
+    LaunchedEffect(isConnected) {
+        if (isConnected && VpnService.prepare(context) == null) {
+            startFireWall(context)
+        }
     }
 
     val vpnLauncher = rememberLauncherForActivityResult(
@@ -55,13 +67,9 @@ fun FirewallManagementPresentation(
 
         if (result.resultCode == Activity.RESULT_OK) {
             viewModel.updateFirewallConnectionState(true)
+            startFireWall(context)
         }
     }
-    val isConnected by viewModel.isFirewallConnectedState
-        .collectAsStateWithLifecycle()
-
-    val firewallTraffic by viewModel.firewallTrafficState
-        .collectAsStateWithLifecycle()
 
     val bitmap = remember {
         context.assets.open("images/ic_logo.png").use {
@@ -120,6 +128,7 @@ fun FirewallManagementPresentation(
                         vpnLauncher.launch(intent)
                     } else {
                         viewModel.updateFirewallConnectionState(true)
+                        startFireWall(context)
                     }
 
                 } else {
