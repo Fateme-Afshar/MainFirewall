@@ -1,5 +1,5 @@
 package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list
 
 enum class AppListState {
-    LOADING,SUCCESS,ERROR
+    LOADING,SUCCESS,ERROR,INITIAL
 }

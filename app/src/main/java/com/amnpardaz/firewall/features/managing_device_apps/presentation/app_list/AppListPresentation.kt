@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,7 +77,8 @@ fun AppListPresentation(
     AppList(
         modifier,
         apps,
-        onAppClick = onAppClick
+        onAppClick = onAppClick,
+        viewModel
     )
 
 }
@@ -85,7 +87,8 @@ fun AppListPresentation(
 fun AppList(
     modifier: Modifier = Modifier,
     apps: List<AppInformationUiModel>,
-    onAppClick: (AppInformationUiModel) -> Unit
+    onAppClick: (AppInformationUiModel) -> Unit,
+    viewModel: AppListViewModel
 ) {
     var searchQuery by remember { mutableStateOf("") }
 
@@ -96,6 +99,8 @@ fun AppList(
     var isFilterMenuExpanded by remember {
         mutableStateOf(false)
     }
+
+    val appListState by viewModel.appListState.collectAsStateWithLifecycle()
 
     var visibleItemCount by remember { mutableIntStateOf(20) }
 
@@ -237,27 +242,44 @@ fun AppList(
         )
 
         HorizontalDivider()
+        if (appListState == AppListState.LOADING)
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if(appListState == AppListState.ERROR)
+            Text(
+                text = "Something went Wrong",
+                modifier = Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
-            items(
-                items = displayedApps,
-                key = { it.packageName }
-            ) { app ->
+        if (appListState == AppListState.SUCCESS)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
 
-                AppUsageItem(
-                    app = app,
-                    onClick = {
-                        onAppClick(app)
-                    }
-                )
+                items(
+                    items = displayedApps,
+                    key = { it.packageName }
+                ) { app ->
+
+                    AppUsageItem(
+                        app = app,
+                        onClick = {
+                            onAppClick(app)
+                        }
+                    )
+                }
             }
-        }
     }
 }
 
@@ -300,18 +322,18 @@ fun AppUsageItem(
 
             Spacer(Modifier.width(12.dp))
 
-              Column(
-                  modifier = Modifier.weight(1f)
-              ) {
-                  Text(
-                      text = app.appName,
-                      fontWeight = FontWeight.SemiBold,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis
-                  )
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = app.appName,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-                  Spacer(Modifier.height(4.dp))
-              }
+                Spacer(Modifier.height(4.dp))
+            }
 
             Column(
                 horizontalAlignment = Alignment.End,

@@ -31,18 +31,22 @@ import javax.inject.Inject
 @HiltViewModel
 class AppListViewModel @Inject constructor(
     application: Application,
-    private val repository: DeviceApplicationRepositoryImpl,
-    private val getNetworkTypeUseCase: GetNetworkTypeUseCase
+    private val repository: DeviceApplicationRepositoryImpl
 ) : AndroidViewModel(application) {
     private val packageManager = application.packageManager
     private val _appInfoList = MutableStateFlow<List<AppInformationUiModel>>(emptyList())
     val appInfoListState: StateFlow<List<AppInformationUiModel>> = _appInfoList.asStateFlow()
+
+    private val _appListState = MutableStateFlow(AppListState.INITIAL)
+    val appListState: StateFlow<AppListState> = _appListState.asStateFlow()
 
     @SuppressLint("QueryPermissionsNeeded")
     fun getAllInstalledApp() {
         viewModelScope.launch(Dispatchers.IO) {
             val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
             try {
+                _appListState.value = AppListState.LOADING
+
                 repository.getAll().collect { appList ->
                     if (appList.isEmpty()) {
                         val appInfoList: List<AppInformationUiModel> = apps.mapNotNull {
@@ -75,10 +79,12 @@ class AppListViewModel @Inject constructor(
                             null
                         }
                     }
+                    _appListState.value = AppListState.SUCCESS
                 }
 
             } catch (e: Exception) {
                 e.toString()
+                _appListState.value = AppListState.ERROR
             }
         }
     }

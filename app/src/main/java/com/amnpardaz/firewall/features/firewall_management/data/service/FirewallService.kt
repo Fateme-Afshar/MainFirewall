@@ -39,13 +39,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.FileInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 @SuppressLint("VpnServicePolicy")
 @AndroidEntryPoint
@@ -58,6 +58,7 @@ class FirewallVpnService : VpnService() {
         private const val NOTIFICATION_ID = 1
         private const val TAG = "Firewall"
     }
+
     private val serviceScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -97,6 +98,9 @@ class FirewallVpnService : VpnService() {
     private var appNetworkSettings =
         emptyMap<String, AppInformationModel>()
 
+    private val pendingUsage =
+        ConcurrentHashMap<String, AtomicLong>()
+
     override fun onCreate() {
         super.onCreate()
         startNotification()
@@ -108,7 +112,7 @@ class FirewallVpnService : VpnService() {
         }
 
         serviceScope.launch {
-            getAllApplicationInformationListUseCase.getAllApps().collect {appList ->
+            getAllApplicationInformationListUseCase.getAllApps().collect { appList ->
                 appNetworkSettings = appList.associateBy { item -> item.packageName }
             }
         }
@@ -129,7 +133,7 @@ class FirewallVpnService : VpnService() {
     }
 
     private fun isAppAllowedOnCurrentNetwork(
-        packageName: String,currentNetworkType: NetworkType
+        packageName: String, currentNetworkType: NetworkType
     ): Boolean {
         val app = appNetworkSettings[packageName] ?: return false
         var isAllowed = when (currentNetworkType) {
@@ -139,14 +143,14 @@ class FirewallVpnService : VpnService() {
             NetworkType.both -> true
         }
 
-        if(app.mobileDataAllowed && app.wifiAllowed){
+        if (app.mobileDataAllowed && app.wifiAllowed) {
             isAllowed = true
         }
 
         return isAllowed
     }
 
-    private fun updateRoutes(){
+    private fun updateRoutes() {
         val builder = Builder()
             .setSession("My Firewall")
             .setMtu(1500)
@@ -165,7 +169,7 @@ class FirewallVpnService : VpnService() {
 
     private fun startVpn() {
 
-       // if (vpnInterface != null) return
+        // if (vpnInterface != null) return
 
         val builder = Builder()
             .setSession("My Firewall")
@@ -182,7 +186,7 @@ class FirewallVpnService : VpnService() {
 
         vpnInterface = tun
         resetTrafficStatistics()
-
+        startUsageUpdater()
         startNotificationUpdates()
 
         packetJob = serviceScope.launch {
@@ -229,6 +233,12 @@ class FirewallVpnService : VpnService() {
                         }
                     }
 
+                    packageNames.forEach { item ->
+                        pendingUsage
+                            .getOrDefault(item, AtomicLong(0))
+                            .addAndGet(length.toLong())
+                    }
+
                     // 3. Check IP blocking rules
                     val isBlocked = info.destinationIp in blockedIps
 
@@ -242,7 +252,8 @@ class FirewallVpnService : VpnService() {
                     }
 
                     // 4. Check application network permission
-                   val isAllowedOnNetwork = isAppAllowedOnCurrentNetwork(packageName,getCurrentNetworkType())
+                    val isAllowedOnNetwork =
+                        isAppAllowedOnCurrentNetwork(packageName, getCurrentNetworkType())
 
                     if (!isAllowedOnNetwork) {
 
@@ -278,6 +289,28 @@ class FirewallVpnService : VpnService() {
         }
 
         Log.d(TAG, "VPN started")
+    }
+
+    private fun startUsageUpdater(){
+        serviceScope.launch {
+            while (isActive){
+                delay(5000.milliseconds)
+                val snapshot = pendingUsage.entries.map { entry ->
+                    entry.key to entry.value.getAndSet(0)
+                }
+
+                snapshot.forEach { (packageName, bytes) ->
+
+                    if (bytes > 0) {
+                        updateDeviceApplicationUseCase
+                            .updateInternetUsageAfterFirewall(
+                                packageName,
+                                bytes
+                            )
+                    }
+                }
+            }
+        }
     }
 
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
@@ -466,7 +499,7 @@ class FirewallVpnService : VpnService() {
             stopNotification()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-            return START_NOT_STICKY
+            return START_STICKY
         }
 
         try {
@@ -475,7 +508,7 @@ class FirewallVpnService : VpnService() {
             Log.e(TAG, "Error starting foreground notification", e)
         }
 
-      //  startVpn()
+        //  startVpn()
 
         return START_STICKY
     }
