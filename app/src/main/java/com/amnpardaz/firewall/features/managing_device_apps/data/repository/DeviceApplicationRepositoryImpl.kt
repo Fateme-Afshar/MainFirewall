@@ -13,8 +13,8 @@ import javax.inject.Singleton
 @Singleton
 class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao: AppInformationDao) :
     DeviceApplicationRepository {
-    override suspend fun get(uuid: String): Flow<AppInformationModel> =
-        appInformationDao.get(uuid).map { entity -> entity.toDomain() }
+    override suspend fun get(uuid: String): Flow<AppInformationModel?> =
+        appInformationDao.get(uuid).map { entity -> entity?.toDomain() }
 
     override suspend fun getAll(): Flow<List<AppInformationModel>> =
         appInformationDao.getAll().map { entities -> entities.map { entity -> entity.toDomain() } }

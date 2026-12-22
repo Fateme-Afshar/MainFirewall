@@ -52,16 +52,15 @@ import javax.inject.Inject
 class FirewallVpnService : VpnService() {
 
     companion object {
-
         const val ACTION_STOP_VPN =
             "com.amnpardaz.firewall.ACTION_STOP_VPN"
         private const val CHANNEL_ID = "firewall_channel"
         private const val NOTIFICATION_ID = 1
         private const val TAG = "Firewall"
     }
-    private val ipListServiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val firewallServiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val updateAppInfoServiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val serviceScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val analyzedCount = AtomicLong(0)
     private val allowedCount = AtomicLong(0)
     private val blockedCount = AtomicLong(0)
@@ -70,11 +69,6 @@ class FirewallVpnService : VpnService() {
 
     private var packetJob: Job? = null
     private var notificationJob: Job? = null
-
-    private val serviceScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    private val rulesMutex = Mutex()
 
     @Volatile
     private var blockedIps: Set<String> = emptySet()
@@ -105,13 +99,21 @@ class FirewallVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        ipListServiceScope.launch {
+        startNotification()
+        serviceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
                 blockedIps = ipList.toSet()
-                //updateRoutes()
+                updateRoutes()
             }
         }
-        firewallServiceScope.launch {
+
+        serviceScope.launch {
+            getAllApplicationInformationListUseCase.getAllApps().collect {appList ->
+                appNetworkSettings = appList.associateBy { item -> item.packageName }
+            }
+        }
+
+        serviceScope.launch {
             lastFirewallConnectionStateUseCase.isFirewallConnected().collect { isConnected ->
                 if (isConnected) {
                     startNotification()
@@ -122,12 +124,6 @@ class FirewallVpnService : VpnService() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
-            }
-        }
-
-        serviceScope.launch {
-            getAllApplicationInformationListUseCase.getAllApps().collect {appList ->
-               appNetworkSettings = appList.associateBy { item -> item.packageName }
             }
         }
     }
@@ -150,9 +146,26 @@ class FirewallVpnService : VpnService() {
         return isAllowed
     }
 
+    private fun updateRoutes(){
+        val builder = Builder()
+            .setSession("My Firewall")
+            .setMtu(1500)
+            .addAddress("10.0.0.2", 32)
+            .addRoute("0.0.0.0", 0)
+
+        blockedIps.forEach { ip ->
+            if (ip != "0.0.0.0")
+                builder.addRoute(ip, 32)
+        }
+
+        val tun = builder.establish() ?: return
+
+        vpnInterface = tun
+    }
+
     private fun startVpn() {
 
-        if (vpnInterface != null) return
+       // if (vpnInterface != null) return
 
         val builder = Builder()
             .setSession("My Firewall")
@@ -207,7 +220,7 @@ class FirewallVpnService : VpnService() {
                     val packageNames = getApplicationPackages(uid)
 
                     // 2. Update application usage
-                    updateAppInfoServiceScope.launch(Dispatchers.IO) {
+                    serviceScope.launch(Dispatchers.IO) {
                         packageNames.forEach { item ->
                             updateDeviceApplicationUseCase.updateInternetUsageAfterFirewall(
                                 item,
@@ -217,9 +230,7 @@ class FirewallVpnService : VpnService() {
                     }
 
                     // 3. Check IP blocking rules
-                    val isBlocked = rulesMutex.withLock {
-                        info.destinationIp in blockedIps
-                    }
+                    val isBlocked = info.destinationIp in blockedIps
 
                     if (isBlocked) {
 
@@ -393,8 +404,6 @@ class FirewallVpnService : VpnService() {
         notificationJob = serviceScope.launch {
 
             while (isActive) {
-
-                val allowedCount = analyzedCount.get() - blockedCount.get()
                 firewallTrafficObserver.lastTrafficValueSate.value = analyzedCount.get()
 
                 val notification = NotificationCompat.Builder(
@@ -421,7 +430,7 @@ class FirewallVpnService : VpnService() {
                     this@FirewallVpnService
                 ).notify(NOTIFICATION_ID, notification)
 
-                delay(1000)
+                delay(5000)
             }
         }
     }
@@ -449,10 +458,10 @@ class FirewallVpnService : VpnService() {
     ): Int {
 
         if (intent?.action == ACTION_STOP_VPN) {
-            firewallServiceScope.launch {
+            serviceScope.launch {
                 updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
             }
-            vpnInterface?.close()
+
             stopVpn()
             stopNotification()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -466,7 +475,7 @@ class FirewallVpnService : VpnService() {
             Log.e(TAG, "Error starting foreground notification", e)
         }
 
-        startVpn()
+      //  startVpn()
 
         return START_STICKY
     }
@@ -503,7 +512,6 @@ class FirewallVpnService : VpnService() {
         stopVpn()
         stopNotification()
         serviceScope.cancel()
-        firewallServiceScope.cancel()
         super.onDestroy()
     }
 

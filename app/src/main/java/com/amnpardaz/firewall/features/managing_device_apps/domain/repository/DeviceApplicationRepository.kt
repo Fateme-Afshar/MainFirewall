@@ -4,7 +4,7 @@ import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInfo
 import kotlinx.coroutines.flow.Flow
 
 interface DeviceApplicationRepository {
-    suspend fun get(uuid: String): Flow<AppInformationModel>
+    suspend fun get(uuid: String): Flow<AppInformationModel?>
     suspend fun getAll(): Flow<List<AppInformationModel>>
     suspend fun insert(appInformation: AppInformationModel): Long
     suspend fun insertAll(appInformationList: List<AppInformationModel>): List<Long>

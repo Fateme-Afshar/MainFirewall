@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 interface AppInformationDao : BaseDao<AppInformationEntity> {
 
     @Query("SELECT * FROM app_information WHERE packageName= :packageName")
-    fun get(packageName: String): Flow<AppInformationEntity>
+    fun get(packageName: String): Flow<AppInformationEntity?>
 
     @Query("SELECT * FROM app_information")
     fun getAll(): Flow<List<AppInformationEntity>>

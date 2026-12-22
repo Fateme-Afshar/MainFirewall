@@ -67,11 +67,13 @@ class AppListViewModel @Inject constructor(
                         }
                         repository.insertAll(appInfoModelList)
                     }
-                    _appInfoList.value = appList.map { item ->
-                        item.toUiModel(
-                            packageManager,
-                            packageManager.getApplicationIcon(item.packageName)
-                        )
+                    _appInfoList.value = appList.mapNotNull { item ->
+                        try {
+                            item.toUiModel(packageManager)
+                        } catch (e: PackageManager.NameNotFoundException) {
+                            repository.deleteAppWithPackageName(item.packageName)
+                            null
+                        }
                     }
                 }
 
