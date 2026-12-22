@@ -30,6 +30,7 @@ import com.amnpardaz.firewall.features.firewall_management.domain.usecases.Updat
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.GetAllApplicationInformationListUseCase
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.UpdateDeviceApplicationUseCase
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.formatBytes
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -225,7 +226,7 @@ class FirewallVpnService : VpnService() {
 
                     packageNames.forEach { item ->
                         pendingUsage
-                            .getOrDefault(item, AtomicLong(0))
+                            .getOrPut(item) { AtomicLong(0) }
                             .addAndGet(length.toLong())
                     }
 
@@ -284,9 +285,9 @@ class FirewallVpnService : VpnService() {
     private fun startUsageUpdater(){
         serviceScope.launch {
             while (isActive){
-                delay(5000.milliseconds)
+                //delay(5000.milliseconds)
                 val snapshot = pendingUsage.entries.map { entry ->
-                    entry.key to entry.value.getAndSet(0)
+                    entry.key to entry.value.get()
                 }
 
                 snapshot.forEach { (packageName, bytes) ->
@@ -350,30 +351,6 @@ class FirewallVpnService : VpnService() {
         """.trimIndent()
     }
 
-    @SuppressLint("DefaultLocale")
-    private fun formatBytes(bytes: Long): String {
-
-        return when {
-            bytes < 1024 ->
-                "$bytes B"
-
-            bytes < 1024 * 1024 ->
-                String.format("%.2f KB", bytes / 1024.0)
-
-            bytes < 1024L * 1024L * 1024L ->
-                String.format(
-                    "%.2f MB",
-                    bytes / (1024.0 * 1024.0)
-                )
-
-            else ->
-                String.format(
-                    "%.2f GB",
-                    bytes / (1024.0 * 1024.0 * 1024.0)
-                )
-        }
-    }
-
     private fun getApplicationPackages(uid: Int): List<String> {
         if (uid == -1) {
             return emptyList()
@@ -382,7 +359,7 @@ class FirewallVpnService : VpnService() {
         return try {
             packageManager.getPackagesForUid(uid)?.toList()
                 ?: emptyList()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -427,7 +404,7 @@ class FirewallVpnService : VpnService() {
         notificationJob = serviceScope.launch {
 
             while (isActive) {
-                firewallTrafficObserver.lastTrafficValueSate.value = analyzedCount.get()
+                firewallTrafficObserver.lastTrafficValueSate.value = totalBytes.get()
 
                 val notification = NotificationCompat.Builder(
                     this@FirewallVpnService,
@@ -453,7 +430,7 @@ class FirewallVpnService : VpnService() {
                     this@FirewallVpnService
                 ).notify(NOTIFICATION_ID, notification)
 
-                delay(5000)
+                delay(5000.milliseconds)
             }
         }
     }
@@ -489,7 +466,7 @@ class FirewallVpnService : VpnService() {
             stopNotification()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-            return START_STICKY
+            return START_NOT_STICKY
         }
 
         try {
@@ -500,10 +477,12 @@ class FirewallVpnService : VpnService() {
 
         //  startVpn()
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun stopVpn() {
+
+        Log.d(TAG, "Stopping VPN...")
 
         notificationJob?.cancel()
         notificationJob = null
@@ -511,16 +490,18 @@ class FirewallVpnService : VpnService() {
         packetJob?.cancel()
         packetJob = null
 
-        try {
-            vpnInterface?.close()
-        } catch (e: IOException) {
-            Log.e(TAG, "Error closing VPN interface", e)
+        vpnInterface?.let { vpn ->
+            try {
+                vpn.close()
+                Log.d(TAG, "VPN interface closed: ${vpn.fileDescriptor.valid()}")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error closing VPN interface", e)
+            }
         }
 
         vpnInterface = null
-        blockedIps = emptySet()
 
-        Log.d(TAG, "VPN stopped")
+        blockedIps = emptySet()
     }
 
     private fun stopNotification() {
