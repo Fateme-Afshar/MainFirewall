@@ -24,12 +24,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -253,7 +258,7 @@ fun AppList(
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 
-        if(appListState == AppListState.ERROR)
+        if (appListState == AppListState.ERROR)
             Text(
                 text = "Something went Wrong",
                 modifier = Modifier.padding(16.dp),
@@ -280,10 +285,11 @@ fun AppList(
                         app = app,
                         onClick = {
                             scope.launch {
-                               viewModel.updateTotalInternetUsage(app.packageName)
+                                viewModel.updateTotalInternetUsage(app.packageName)
                                 onAppClick(app)
                             }
-                        }
+                        },
+                        viewModel = viewModel
                     )
 
                 }
@@ -302,8 +308,11 @@ enum class UsageFilter {
 @Composable
 fun AppUsageItem(
     app: AppInformationUiModel,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    viewModel: AppListViewModel
 ) {
+    var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
+    var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -319,51 +328,45 @@ fun AppUsageItem(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             AndroidView(
                 factory = { ImageView(it) },
-                update = {
-                    it.setImageDrawable(app.icon)
-                },
+                update = { it.setImageDrawable(app.icon) },
                 modifier = Modifier.size(44.dp)
             )
 
             Spacer(Modifier.width(12.dp))
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = app.appName,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Text(
+                text = app.appName,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                Spacer(Modifier.height(4.dp))
-            }
-
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                NetworkStatus(
-                    label = "Wi-Fi",
-                    allowed = app.wifiAllowed
-                )
-
-                NetworkStatus(
-                    label = "Mobile",
-                    allowed = app.mobileDataAllowed
-                )
-            }
+            NetworkStatus(
+                icon = Icons.Default.Wifi,
+                allowed = wifiAllowed,
+                onClick = {
+                    wifiAllowed=!app.wifiAllowed
+                    viewModel.updateWifiAllowed(
+                        app.toAppInformationModel(),wifiAllowed
+                    )
+                }
+            )
 
             Spacer(Modifier.width(8.dp))
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Default.KeyboardArrowRight,
-                contentDescription = "App details",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            NetworkStatus(
+                icon = Icons.Default.SignalCellularAlt,
+                allowed = mobileDataAllowed,
+                onClick = {
+                    mobileDataAllowed = !app.mobileDataAllowed
+                    viewModel.updateMobileDataAllowed(
+                        app.toAppInformationModel(),mobileDataAllowed
+                    )
+                }
             )
         }
     }
@@ -371,30 +374,22 @@ fun AppUsageItem(
 
 @Composable
 private fun NetworkStatus(
-    label: String,
-    allowed: Boolean
+    icon: ImageVector,
+    allowed: Boolean,
+    onClick: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp)
     ) {
         Icon(
-            imageVector = if (allowed)
-                Icons.Default.CheckCircle
-            else
-                Icons.Default.Block,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
+            imageVector = icon,
+            contentDescription = if (allowed) "Allowed" else "Blocked",
             tint = if (allowed)
                 Color(0xFF2EAD68)
             else
-                MaterialTheme.colorScheme.error
-        )
-
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+                MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(22.dp)
         )
     }
 }

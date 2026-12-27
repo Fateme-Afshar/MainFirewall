@@ -18,6 +18,7 @@ import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInf
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.repository.DeviceApplicationRepositoryImpl
+import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.GetAllApplicationInformationListUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +92,7 @@ class AppListViewModel @Inject constructor(
                         }
                         repository.insertAll(appInfoModelList)
                     }
+                    //_appInfoList.value.sortedBy {  }
                     _appInfoList.value = appList.mapNotNull { item ->
                         try {
                             val icon = getAppIcon(item.packageName)
@@ -199,6 +201,22 @@ class AppListViewModel @Inject constructor(
             repository.updateTotalInternetUsage(
                 packageName,
                 totalInternetUsage
+            )
+        }
+
+    fun updateWifiAllowed(appInformationModel: AppInformationModel,isAllowed: Boolean) =
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateWifiState(
+                appInformationModel.packageName,
+                isAllowed
+            )
+        }
+
+    fun updateMobileDataAllowed(appInformationModel: AppInformationModel,isAllowed: Boolean) =
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateMobileDataState(
+                appInformationModel.packageName,
+                isAllowed
             )
         }
 }

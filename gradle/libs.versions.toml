@@ -16,8 +16,6 @@ koin = "4.2.2"
 koin-plugin = "4.2.2"
 lottie = "6.7.1"
 room = "2.8.5"
-material3 = "1.5.0"
-animation = "1.13.1"
 
 
 [libraries]
@@ -51,8 +49,7 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-compose-foundation-layout = { group = "androidx.compose.foundation", name = "foundation-layout" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
-androidx-compose-animation = { group = "androidx.compose.animation", name = "animation", version.ref = "animation" }
+
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
