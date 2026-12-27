@@ -40,6 +40,18 @@ class AppListViewModel @Inject constructor(
     private val _appListState = MutableStateFlow(AppListState.INITIAL)
     val appListState: StateFlow<AppListState> = _appListState.asStateFlow()
 
+    private val iconCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.drawable.Drawable>()
+
+    private fun getAppIcon(packageName: String): android.graphics.drawable.Drawable {
+        return iconCache.computeIfAbsent(packageName) {
+            try {
+                packageManager.getApplicationIcon(packageName)
+            } catch (_: Exception) {
+                packageManager.defaultActivityIcon
+            }
+        }
+    }
+
     @SuppressLint("QueryPermissionsNeeded")
     fun getAllInstalledApp() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -60,7 +72,7 @@ class AppListViewModel @Inject constructor(
                                 packageName = it.packageName,
                                 totalInternetUsage = totalInternetUsage,
                                 internetUsageAfterFirewall = 0,
-                                icon = packageManager.getApplicationIcon(it.applicationInfo!!),
+                                icon = getAppIcon(it.packageName),
                                 mobileDataAllowed = true,
                                 wifiAllowed = true,
                                 uid = it.applicationInfo!!.uid,
@@ -73,7 +85,8 @@ class AppListViewModel @Inject constructor(
                     }
                     _appInfoList.value = appList.mapNotNull { item ->
                         try {
-                            item.toUiModel(packageManager)
+                            val icon = getAppIcon(item.packageName)
+                            item.toUiModel(icon)
                         } catch (e: PackageManager.NameNotFoundException) {
                             repository.deleteAppWithPackageName(item.packageName)
                             null

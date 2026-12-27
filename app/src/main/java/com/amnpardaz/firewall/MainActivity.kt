@@ -1,11 +1,10 @@
 package com.amnpardaz.firewall
 
+
 import android.Manifest
 import android.app.AppOpsManager
-import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -27,20 +26,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
 import com.amnpardaz.firewall.core.data.ui.navigation.AppBottomNavigation
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavHost
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavigator
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
-import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
-import com.amnpardaz.firewall.features.firewall_management.presentation.startFireWall
-import com.amnpardaz.firewall.features.firewall_management.presentation.stopFirewall
-import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.InstallingApplicationBroadcastReceiver
-import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.UnInstallingApplicationReceiver
+import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.ApplicationChangesReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -235,37 +228,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        registerInstallingAppBroadcastReceiver()
-        registerUnInstallingAppBroadcastReceiver()
-    }
-
-    private fun registerInstallingAppBroadcastReceiver() {
-        val intentFilter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
-            addDataScheme("package")
-        }
-
-        ContextCompat.registerReceiver(
-            this,
-            InstallingApplicationBroadcastReceiver(),
-            intentFilter,
-            ContextCompat.RECEIVER_EXPORTED
-        )
-    }
-
-    private fun registerUnInstallingAppBroadcastReceiver() {
-        val intentFilter = IntentFilter(Intent.ACTION_PACKAGE_REMOVED).apply {
-            addDataScheme("package")
-        }
-
-        ContextCompat.registerReceiver(
-            this,
-            UnInstallingApplicationReceiver(),
-            intentFilter,
-            ContextCompat.RECEIVER_EXPORTED
-        )
-    }
 
     override fun onResume() {
         super.onResume()

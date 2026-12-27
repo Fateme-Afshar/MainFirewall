@@ -35,7 +35,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amnpardaz.firewall.core.data.extiontions.formatBytes
 import com.amnpardaz.firewall.features.firewall_management.data.service.FirewallVpnService
-import com.amnpardaz.firewall.features.firewall_management.data.utils.formatKB
 
 
 @Composable
@@ -134,7 +133,7 @@ fun FirewallManagementPresentation(
 
                 } else {
                     viewModel.updateFirewallConnectionState(false)
-                 //   stopFirewall(context)
+                    stopFirewall(context)
                 }
             },
             modifier = Modifier.scale(1.4f),
@@ -175,6 +174,7 @@ fun stopFirewall(context: Context) {
         action = FirewallVpnService.ACTION_STOP_VPN
     }
     context.startService(intent)
+    context.stopService(Intent(context, FirewallVpnService::class.java))
 }
 
 

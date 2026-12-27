@@ -8,15 +8,8 @@ import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInfo
 
 
 fun AppInformationModel.toUiModel(
-    packageManager: PackageManager,
+    icon: Drawable
 ): AppInformationUiModel {
-
-    val icon = try {
-        packageManager.getApplicationIcon(packageName)
-    } catch (_: PackageManager.NameNotFoundException) {
-        throw PackageManager.NameNotFoundException()
-    }
-
     return AppInformationUiModel(
         icon = icon,
         appName = appName,
