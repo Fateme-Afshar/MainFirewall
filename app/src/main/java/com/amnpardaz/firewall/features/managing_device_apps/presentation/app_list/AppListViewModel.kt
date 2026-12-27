@@ -7,6 +7,7 @@ import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
 import android.os.Process
 import androidx.lifecycle.AndroidViewModel
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 
@@ -40,9 +42,11 @@ class AppListViewModel @Inject constructor(
     private val _appListState = MutableStateFlow(AppListState.INITIAL)
     val appListState: StateFlow<AppListState> = _appListState.asStateFlow()
 
-    private val iconCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.drawable.Drawable>()
+    private val iconCache =
+        ConcurrentHashMap<String, Drawable>()
+    private var isJobRunning = false
 
-    private fun getAppIcon(packageName: String): android.graphics.drawable.Drawable {
+    private fun getAppIcon(packageName: String): Drawable {
         return iconCache.computeIfAbsent(packageName) {
             try {
                 packageManager.getApplicationIcon(packageName)
@@ -54,10 +58,14 @@ class AppListViewModel @Inject constructor(
 
     @SuppressLint("QueryPermissionsNeeded")
     fun getAllInstalledApp() {
+        if (isJobRunning) return
+        isJobRunning = true
         viewModelScope.launch(Dispatchers.IO) {
             val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
             try {
-                _appListState.value = AppListState.LOADING
+                if (_appInfoList.value.isEmpty()) {
+                    _appListState.value = AppListState.LOADING
+                }
 
                 repository.getAll().collect { appList ->
                     if (appList.isEmpty()) {
@@ -184,4 +192,13 @@ class AppListViewModel @Inject constructor(
             false
         }
     }
+
+    fun updateTotalInternetUsage(packageName: String) =
+        viewModelScope.launch(Dispatchers.IO) {
+            val totalInternetUsage = getAppNetworkUsage(application, packageName)
+            repository.updateTotalInternetUsage(
+                packageName,
+                totalInternetUsage
+            )
+        }
 }

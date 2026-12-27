@@ -21,7 +21,11 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -67,13 +71,28 @@ val bottomNavItems = listOf(
     BottomNavItem.Setting,
 )
 
+
+
 @Composable
 fun AppBottomNavigation(
     navController: NavController,
     modifier: Modifier = Modifier,
 ) {
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route
+    var currentRoute by remember {
+        mutableStateOf(navController.currentDestination?.route)
+    }
+
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            currentRoute = destination.route
+        }
+
+        navController.addOnDestinationChangedListener(listener)
+
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
 
     val shouldShowBottomBar = bottomNavItems.any { it.route == currentRoute }
 
@@ -100,22 +119,31 @@ fun AppBottomNavigation(
             ) {
                 bottomNavItems.forEach { item ->
                     val isSelected = currentRoute == item.route
+
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = {
                             if (currentRoute != item.route) {
                                 navController.navigate(item.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                                    popUpTo(
+                                        navController.graph.findStartDestination().id
+                                    ) {
+                                        inclusive = false
+                                        saveState = false
                                     }
+
                                     launchSingleTop = true
-                                    restoreState = true
+                                    restoreState = false
                                 }
                             }
                         },
                         icon = {
                             Icon(
-                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = if (isSelected) {
+                                    item.selectedIcon
+                                } else {
+                                    item.unselectedIcon
+                                },
                                 contentDescription = item.title,
                             )
                         },
@@ -139,3 +167,5 @@ fun AppBottomNavigation(
         }
     }
 }
+
+

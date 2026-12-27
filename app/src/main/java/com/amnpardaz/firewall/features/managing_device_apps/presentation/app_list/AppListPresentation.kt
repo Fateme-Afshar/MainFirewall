@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -58,6 +59,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @SuppressLint("ViewModelConstructorInComposable")
@@ -68,7 +70,7 @@ fun AppListPresentation(
     onAppClick: (AppInformationUiModel) -> Unit
 ) {
 
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(Unit) {
         viewModel.getAllInstalledApp()
     }
 
@@ -272,12 +274,18 @@ fun AppList(
                     key = { it.packageName }
                 ) { app ->
 
+                    val scope = rememberCoroutineScope()
+
                     AppUsageItem(
                         app = app,
                         onClick = {
-                            onAppClick(app)
+                            scope.launch {
+                               viewModel.updateTotalInternetUsage(app.packageName)
+                                onAppClick(app)
+                            }
                         }
                     )
+
                 }
             }
     }

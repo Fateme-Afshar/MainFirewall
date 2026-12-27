@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import com.amnpardaz.firewall.core.data.database.base.BaseDao
 import com.amnpardaz.firewall.features.managing_device_apps.data.database.entity.AppInformationEntity
+import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppListModel
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -12,8 +13,21 @@ interface AppInformationDao : BaseDao<AppInformationEntity> {
     @Query("SELECT * FROM app_information WHERE packageName= :packageName")
     fun get(packageName: String): Flow<AppInformationEntity?>
 
-    @Query("SELECT * FROM app_information")
-    fun getAll(): Flow<List<AppInformationEntity>>
+    @Query("SELECT wifiAllowed,mobileDataAllowed,appName,packageName FROM app_information")
+    fun getAll(): Flow<List<AppListModel>>
+
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information ORDER BY internetUsageAfterFirewall DESC")
+    fun getAllHighUsageAfterFirewall(): Flow<List<AppListModel>>
+
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information ORDER BY internetUsageAfterFirewall ASC")
+    fun getAllLowUsageAfterFirewall(): Flow<List<AppListModel>>
+
+    @Query(" SELECT totalInternetUsage FROM app_information where packageName =:packageName ")
+    fun getTotalInternetUsage(packageName: String): Flow<Long>
+
+
+    @Query(" SELECT internetUsageAfterFirewall FROM app_information where packageName =:packageName ")
+    fun getInternetUsageAfterFirewall(packageName: String): Flow<Long>
 
     @Query("DELETE FROM app_information")
     suspend fun deleteAll(): Int

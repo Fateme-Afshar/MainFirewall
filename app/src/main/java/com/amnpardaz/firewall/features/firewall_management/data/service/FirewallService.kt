@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
@@ -18,9 +19,8 @@ import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.amnpardaz.firewall.R
-import com.amnpardaz.firewall.core.data.observers.IpListObserver
 import com.amnpardaz.firewall.core.domain.model.NetworkType
-import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
+import com.amnpardaz.firewall.core.domain.usecase.GetNetworkTypeUseCase
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
 import com.amnpardaz.firewall.features.firewall_management.data.packetForwarder.PacketForwarder
 import com.amnpardaz.firewall.features.firewall_management.data.parser.IPv4PacketParser
@@ -77,16 +77,13 @@ class FirewallVpnService : VpnService() {
     private var packetForwarder: PacketForwarder? = null
 
     @Volatile
-    private var blockedIps: Set<String> = emptySet()
+    private var restrictedPackages: Set<String> = emptySet()
 
     @Inject
     lateinit var firewallTrafficObserver: FirewallTrafficObserver
 
     @Inject
-    lateinit var ipListObserver: IpListObserver
-
-    @Inject
-    lateinit var ipListUseCase: GetIpListUseCase
+    lateinit var getNetworkTypeUseCase: GetNetworkTypeUseCase
 
     @Inject
     lateinit var lastFirewallConnectionStateUseCase: LastFirewallConnectionStateUseCase
@@ -103,16 +100,21 @@ class FirewallVpnService : VpnService() {
     private var appNetworkSettings =
         emptyMap<String, AppInformationModel>()
 
+    private var globalNetworkType: NetworkType = NetworkType.both
+
     private val pendingUsage =
         ConcurrentHashMap<String, AtomicLong>()
+
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate() {
         super.onCreate()
         startNotification()
+        registerNetworkCallback()
 
         serviceScope.launch {
-            ipListUseCase.ipList().collect { ipList ->
-                blockedIps = ipList.toSet()
+            getNetworkTypeUseCase.networkType().collect { type ->
+                globalNetworkType = type
                 updateRoutes()
             }
         }
@@ -120,6 +122,7 @@ class FirewallVpnService : VpnService() {
         serviceScope.launch {
             getAllApplicationInformationListUseCase.getAllApps().collect { appList ->
                 appNetworkSettings = appList.associateBy { item -> item.packageName }
+                updateRoutes()
             }
         }
 
@@ -138,65 +141,129 @@ class FirewallVpnService : VpnService() {
         }
     }
 
-    private fun isAppAllowedOnCurrentNetwork(
-        targetPackageName: String,
-        currentNetworkType: NetworkType
-    ): Boolean {
-        if (targetPackageName.isEmpty()) return true
-        val app = appNetworkSettings[targetPackageName] ?: return true
+    private fun registerNetworkCallback() {
+        val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                super.onCapabilitiesChanged(network, networkCapabilities)
+                serviceScope.launch {
+                    updateRoutes()
+                }
+            }
 
-        return when (currentNetworkType) {
-            NetworkType.wifi -> app.wifiAllowed
-            NetworkType.mobileData -> app.mobileDataAllowed
-            NetworkType.none -> false
-            NetworkType.both -> true
+            override fun onLost(network: Network) {
+                super.onLost(network)
+                serviceScope.launch {
+                    updateRoutes()
+                }
+            }
+        }
+        networkCallback = callback
+        try {
+            connectivityManager.registerDefaultNetworkCallback(callback)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register network callback", e)
         }
     }
 
+    private fun unregisterNetworkCallback() {
+        networkCallback?.let { callback ->
+            val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
+            try {
+                connectivityManager?.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {}
+        }
+        networkCallback = null
+    }
+
+    @Synchronized
     private fun updateRoutes() {
         if (vpnInterface == null) return
 
-        val builder = Builder()
-            .setSession("My Firewall")
-            .setMtu(1500)
-            .addAddress("10.0.0.2", 32)
-           // .addRoute("0.0.0.0", 0)
-
-        blockedIps.forEach { ip ->
-            if (ip != "0.0.0.0")
-                builder.addRoute(ip, 32)
-        }
-
-        val tun = builder.establish() ?: return
+        val newTun = buildVpnInterface() ?: return
 
         try {
             vpnInterface?.close()
         } catch (_: Exception) {}
 
-        vpnInterface = tun
+        vpnInterface = newTun
+    }
+
+    private fun buildVpnInterface(): ParcelFileDescriptor? {
+        val currentPhysicalNetwork = getCurrentNetworkType()
+        val effectiveNetworkMode = if (globalNetworkType == NetworkType.both) {
+            currentPhysicalNetwork
+        } else {
+            globalNetworkType
+        }
+
+        val builder = Builder()
+            .setSession("Firewall Protection")
+            .setMtu(1500)
+            .addAddress("10.0.0.2", 32)
+            .addAddress("fd00::2", 128)
+            .addRoute("0.0.0.0", 0)
+            .addRoute("::", 0)
+
+        val newRestrictedSet = mutableSetOf<String>()
+
+        appNetworkSettings.values.forEach { app ->
+            val isAllowed = when (effectiveNetworkMode) {
+                NetworkType.wifi -> app.wifiAllowed
+                NetworkType.mobileData -> app.mobileDataAllowed
+                NetworkType.both -> app.wifiAllowed && app.mobileDataAllowed
+                NetworkType.none -> false
+            }
+
+            if (!isAllowed) {
+                try {
+                    builder.addAllowedApplication(app.packageName)
+                    newRestrictedSet.add(app.packageName)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Cannot restrict ${app.packageName}: ${e.message}")
+                }
+            } else {
+                try {
+                    builder.addDisallowedApplication(app.packageName)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Cannot allow ${app.packageName}: ${e.message}")
+                }
+            }
+        }
+
+        // Always exclude firewall application itself to prevent loops
+        try {
+            builder.addDisallowedApplication(packageName)
+        } catch (_: Exception) {}
+
+        restrictedPackages = newRestrictedSet
+        Log.d(TAG, "VPN Interface built: ${newRestrictedSet.size} apps restricted on mode $effectiveNetworkMode")
+
+        return try {
+            builder.establish()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error establishing VPN interface", e)
+            null
+        }
     }
 
     private fun startVpn() {
         if (vpnInterface != null) return
 
-        val builder = Builder()
-            .setSession("My Firewall")
-            .setMtu(1500)
-            .addAddress("10.0.0.2", 32)
-            .addAddress("fd00::2", 128)
-            //.addRoute("0.0.0.0", 0)
-
-        blockedIps.forEach { ip ->
-            if (ip != "0.0.0.0")
-                builder.addRoute(ip, 32)
+        val tun = buildVpnInterface() ?: return
+        try {
+            val forwarder = PacketForwarder(
+                vpnService = this,
+                tunFd = tun.fileDescriptor,
+                vpnAddress = InetAddress.getByName("10.0.0.2")
+            )
+            this.packetForwarder = forwarder
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize PacketForwarder", e)
         }
-        val tun = builder.establish() ?: return
-        val forwarder = PacketForwarder(
-            vpnService = this,
-            tunFd = tun.fileDescriptor,
-            vpnAddress = InetAddress.getByName("10.0.0.2")
-        )
-        this.packetForwarder = forwarder
 
         vpnInterface = tun
         resetTrafficStatistics()
@@ -213,6 +280,7 @@ class FirewallVpnService : VpnService() {
                     if (length <= 0) continue
 
                     analyzedCount.incrementAndGet()
+                    blockedCount.incrementAndGet()
                     totalBytes.addAndGet(length.toLong())
 
                     val version = (packet[0].toInt() ushr 4) and 0x0F
@@ -223,51 +291,26 @@ class FirewallVpnService : VpnService() {
                         else -> null
                     } ?: continue
 
-                    // Ignore incoming reply packets delivered to VPN interface to prevent infinite loop
+                    // Ignore incoming reply packets
                     if (info.destinationIp == "10.0.0.2" || info.destinationIp == "fd00::2") {
                         continue
                     }
 
-                    // 1. Identify application
+                    // Identify application for traffic statistics
                     val uid = getApplicationUid(info)
-
-                    if (uid != -1) {
-                        val packageNames = getApplicationPackages(uid)
-
-                        packageNames.forEach { item ->
-                            pendingUsage
-                                .computeIfAbsent(item) { AtomicLong(0) }
-                                .addAndGet(length.toLong())
-                        }
-
-                        // Check application network permission
-                        val targetPackage = packageNames.firstOrNull() ?: ""
-                        val isAllowedOnNetwork =
-                            isAppAllowedOnCurrentNetwork(targetPackage, getCurrentNetworkType())
-
-                        if (!isAllowedOnNetwork) {
-                            blockedCount.incrementAndGet()
-                            continue
-                        }
-                    }
-
-                    // 2. Check IP blocking rules
-                    val isBlocked = info.destinationIp in blockedIps
-
-                    if (isBlocked) {
-                        blockedCount.incrementAndGet()
-                        Log.d(TAG, "BLOCKED IP: ${info.destinationIp}")
-                        continue
-                    }
-
-                    // 3. Traffic is allowed
-                    allowedCount.incrementAndGet()
-                    if (version == 4) {
-                        forwarder.forwardIpv4Packet(packet, length)
+                    val packageNames = if (uid != -1) {
+                        getApplicationPackages(uid)
                     } else {
-                        forwarder.forwardIpv6Packet(packet, length)
+                        restrictedPackages.toList()
                     }
 
+                    packageNames.forEach { item ->
+                        pendingUsage
+                            .computeIfAbsent(item) { AtomicLong(0) }
+                            .addAndGet(length.toLong())
+                    }
+
+                    // Packets in TUN belong to restricted apps -> DROP THEM
                 }
 
             } catch (e: IOException) {
@@ -281,13 +324,11 @@ class FirewallVpnService : VpnService() {
             } finally {
                 try {
                     input.close()
-                } catch (e: IOException) {
-                    Log.e(TAG, "Error closing packet input", e)
-                }
+                } catch (_: Exception) {}
             }
         }
 
-        Log.d(TAG, "VPN started")
+        Log.d(TAG, "VPN started successfully")
     }
 
     private fun startUsageUpdater() {
@@ -315,7 +356,8 @@ class FirewallVpnService : VpnService() {
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
     private fun getCurrentNetworkType(): NetworkType {
         val connectivityManager =
-            getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+            getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return NetworkType.none
 
         val network = connectivityManager.activeNetwork
             ?: return NetworkType.none
@@ -370,7 +412,7 @@ class FirewallVpnService : VpnService() {
     }
 
     private fun getApplicationUid(info: PacketInfo): Int {
-        if (info.sourcePort == -1 || info.destinationPort == -1) {
+        if (info.sourcePort <= 0 || info.destinationPort <= 0) {
             return -1
         }
 
@@ -383,12 +425,34 @@ class FirewallVpnService : VpnService() {
             try {
                 val connectivityManager = getSystemService(
                     ConnectivityManager::class.java
+                ) ?: return -1
+
+                val isIpv6 = info.sourceIp.contains(":")
+                val wildcardIp = if (isIpv6) "::" else "0.0.0.0"
+
+                val endpointsToTry = listOf(
+                    info.sourceIp to info.destinationIp,
+                    wildcardIp to info.destinationIp,
+                    "127.0.0.1" to info.destinationIp
                 )
-                connectivityManager?.getConnectionOwnerUid(
-                    protocol,
-                    InetSocketAddress(info.sourceIp, info.sourcePort),
-                    InetSocketAddress(info.destinationIp, info.destinationPort)
-                ) ?: -1
+
+                for ((localIp, remoteIp) in endpointsToTry) {
+                    try {
+                        val localAddr = InetAddress.getByName(localIp)
+                        val remoteAddr = InetAddress.getByName(remoteIp)
+
+                        val localSocket = InetSocketAddress(localAddr, info.sourcePort)
+                        val remoteSocket = InetSocketAddress(remoteAddr, info.destinationPort)
+
+                        var uid = connectivityManager.getConnectionOwnerUid(protocol, localSocket, remoteSocket)
+                        if (uid != -1) return uid
+
+                        // Try swapped endpoints for incoming packets
+                        uid = connectivityManager.getConnectionOwnerUid(protocol, remoteSocket, localSocket)
+                        if (uid != -1) return uid
+                    } catch (_: Exception) {}
+                }
+                -1
             } catch (e: SecurityException) {
                 Log.w(TAG, "Cannot get connection owner UID: ${e.message}")
                 -1
@@ -493,6 +557,8 @@ class FirewallVpnService : VpnService() {
     private fun stopVpn() {
         Log.d(TAG, "Stopping VPN...")
 
+        unregisterNetworkCallback()
+
         packetForwarder?.close()
         packetForwarder = null
 
@@ -515,7 +581,6 @@ class FirewallVpnService : VpnService() {
         }
 
         vpnInterface = null
-        blockedIps = emptySet()
     }
 
     private fun stopNotification() {

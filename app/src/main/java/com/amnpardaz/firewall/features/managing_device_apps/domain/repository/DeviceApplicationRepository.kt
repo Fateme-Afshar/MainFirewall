@@ -1,11 +1,17 @@
 package com.amnpardaz.firewall.features.managing_device_apps.domain.repository
 
+import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toDomain
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 interface DeviceApplicationRepository {
     suspend fun get(uuid: String): Flow<AppInformationModel?>
     suspend fun getAll(): Flow<List<AppInformationModel>>
+    suspend fun getAllHighestUsageAfterFirewall(): Flow<List<AppInformationModel>>
+    suspend fun getAllLowestUsageAfterFirewall(): Flow<List<AppInformationModel>>
+    suspend fun getTotalInternetUsage(packageName: String): Flow<Long>
+    suspend fun getInternetUsageAfterFirewall(packageName: String): Flow<Long>
     suspend fun insert(appInformation: AppInformationModel): Long
     suspend fun insertAll(appInformationList: List<AppInformationModel>): List<Long>
     suspend fun updateWifiState(packageName: String,wifiAllowed: Boolean): Int

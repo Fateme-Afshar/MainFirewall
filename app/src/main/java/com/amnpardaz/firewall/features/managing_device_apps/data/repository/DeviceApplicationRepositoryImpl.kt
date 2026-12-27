@@ -19,6 +19,20 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     override suspend fun getAll(): Flow<List<AppInformationModel>> =
         appInformationDao.getAll().map { entities -> entities.map { entity -> entity.toDomain() } }
 
+
+    override suspend fun getAllHighestUsageAfterFirewall(): Flow<List<AppInformationModel>> =
+        appInformationDao.getAllHighUsageAfterFirewall().map { entities -> entities.map { entity -> entity.toDomain() } }
+
+    override suspend fun getAllLowestUsageAfterFirewall(): Flow<List<AppInformationModel>> =
+        appInformationDao.getAllLowUsageAfterFirewall().map { entities -> entities.map { entity -> entity.toDomain() } }
+
+
+    override suspend fun getTotalInternetUsage(packageName: String): Flow<Long> =
+        appInformationDao.getTotalInternetUsage(packageName)
+
+    override suspend fun getInternetUsageAfterFirewall(packageName: String): Flow<Long> =
+        appInformationDao.getInternetUsageAfterFirewall(packageName)
+
     override suspend fun insert(appInformation: AppInformationModel) =
         appInformationDao.insert(appInformation.toEntity())
 

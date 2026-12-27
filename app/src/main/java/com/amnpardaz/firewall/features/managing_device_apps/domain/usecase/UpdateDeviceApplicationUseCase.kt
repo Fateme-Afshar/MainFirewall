@@ -17,9 +17,13 @@ class UpdateDeviceApplicationUseCase @Inject constructor(private val repository:
     suspend fun updateInternetUsageAfterFirewall(packageName: String, trafficSize: Long) {
         repository.get(packageName).firstOrNull()?.let { appInformationModel ->
             val trafficNewValue = appInformationModel.internetUsageAfterFirewall
-            val totalInternetUsage = appInformationModel.totalInternetUsage
             repository.updateInternetUsageAfterFirewall(packageName, trafficNewValue + trafficSize)
-            repository.updateTotalInternetUsage(packageName, totalInternetUsage + trafficSize)
+        }
+    }
+
+    suspend fun updateTotalInternetUsageAfterFirewall(packageName: String, size: Long) {
+        repository.get(packageName).firstOrNull()?.let { appInformationModel ->
+            repository.updateTotalInternetUsage(packageName, size)
         }
     }
 
