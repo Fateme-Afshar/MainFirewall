@@ -27,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.application
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amnpardaz.firewall.core.data.ui.components.UsageAccessDialog
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 
 @Composable
@@ -47,9 +50,26 @@ fun AppDetailsPresentation(
     viewModel: AppDetailsViewModel = hiltViewModel(),
     onBackClick: () -> Unit,
 ) {
-    LaunchedEffect(viewModel) {
+    val showDialog by viewModel.showUsagePermissionGrantedDialog.collectAsState()
+    LaunchedEffect(Unit) {
         viewModel.getAppTotalAndAfterFirewallInternetUsage(app)
+        viewModel.hasUsageAccess()
     }
+
+    if (showDialog) {
+        UsageAccessDialog(
+            onPermissionGranted = {
+                viewModel.dismissUsageAccessDialog()
+                viewModel.getAppTotalAndAfterFirewallInternetUsage(app)
+            },
+            onDismiss = {
+                viewModel.dismissUsageAccessDialog()
+            },
+            appContext = viewModel.application
+        )
+    }
+
+
     var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
     var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
 

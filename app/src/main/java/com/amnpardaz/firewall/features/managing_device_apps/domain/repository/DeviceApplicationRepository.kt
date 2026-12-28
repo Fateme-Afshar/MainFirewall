@@ -10,6 +10,7 @@ interface DeviceApplicationRepository {
     suspend fun getAll(): Flow<List<AppInformationModel>>
     suspend fun getAllHighestUsageAfterFirewall(): Flow<List<AppInformationModel>>
     suspend fun getAllLowestUsageAfterFirewall(): Flow<List<AppInformationModel>>
+    suspend fun getAllZeroUsageAfterFirewall(): Flow<List<AppInformationModel>>
     suspend fun getTotalInternetUsage(packageName: String): Flow<Long>
     suspend fun getInternetUsageAfterFirewall(packageName: String): Flow<Long>
     suspend fun insert(appInformation: AppInformationModel): Long

@@ -6,22 +6,27 @@ import android.app.Application
 import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
 import android.os.Process
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.application
 import androidx.lifecycle.viewModelScope
-import com.amnpardaz.firewall.core.domain.usecase.GetNetworkTypeUseCase
+import com.amnpardaz.firewall.core.data.shreMethods.getAppNetworkUsage
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.repository.DeviceApplicationRepositoryImpl
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
-import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.GetAllApplicationInformationListUseCase
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.utils.UsageFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,9 +48,9 @@ class AppListViewModel @Inject constructor(
     private val _appListState = MutableStateFlow(AppListState.INITIAL)
     val appListState: StateFlow<AppListState> = _appListState.asStateFlow()
 
-    private val iconCache =
-        ConcurrentHashMap<String, Drawable>()
+    private val iconCache = ConcurrentHashMap<String, Drawable>()
     private var isJobRunning = false
+    private var filterJob: Job? = null
 
     private fun getAppIcon(packageName: String): Drawable {
         return iconCache.computeIfAbsent(packageName) {
@@ -62,7 +67,6 @@ class AppListViewModel @Inject constructor(
         if (isJobRunning) return
         isJobRunning = true
         viewModelScope.launch(Dispatchers.IO) {
-            val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
             try {
                 if (_appInfoList.value.isEmpty()) {
                     _appListState.value = AppListState.LOADING
@@ -70,153 +74,149 @@ class AppListViewModel @Inject constructor(
 
                 repository.getAll().collect { appList ->
                     if (appList.isEmpty()) {
-                        val appInfoList: List<AppInformationUiModel> = apps.mapNotNull {
-                            if (it.applicationInfo == null) return@mapNotNull null
-
-                            val totalInternetUsage = getAppNetworkUsage(application, it.packageName)
-
-                            AppInformationUiModel(
-                                appName = packageManager.getApplicationLabel(it.applicationInfo!!)
-                                    .toString(),
-                                packageName = it.packageName,
-                                totalInternetUsage = totalInternetUsage,
-                                internetUsageAfterFirewall = 0,
-                                icon = getAppIcon(it.packageName),
-                                mobileDataAllowed = true,
-                                wifiAllowed = true,
-                                uid = it.applicationInfo!!.uid,
-                            )
-                        }
-                        val appInfoModelList = appInfoList.map { apps ->
-                            apps.toAppInformationModel()
-                        }
+                        val appInfoList: List<AppInformationUiModel> = getAllDeviceApps()
+                        val appInfoModelList = appInfoList.map { it.toAppInformationModel() }
                         repository.insertAll(appInfoModelList)
                     }
-                    //_appInfoList.value.sortedBy {  }
-                    _appInfoList.value = appList.mapNotNull { item ->
-                        try {
-                            val icon = getAppIcon(item.packageName)
-                            item.toUiModel(icon)
-                        } catch (e: PackageManager.NameNotFoundException) {
-                            repository.deleteAppWithPackageName(item.packageName)
-                            null
-                        }
-                    }
+                    _appInfoList.value = convertToUiModels(appList)
                     _appListState.value = AppListState.SUCCESS
                 }
 
             } catch (e: Exception) {
-                e.toString()
                 _appListState.value = AppListState.ERROR
             }
         }
     }
 
-    @SuppressLint("ServiceCast")
-    fun getAppNetworkUsage(
-        context: Context,
-        packageName: String
-    ): Long {
-        return try {
-            if (!hasUsagePermission(context)) return 0L
-
-            val packageManager = context.packageManager
-            val packageInfo = packageManager.getPackageInfo(packageName, 0)
-            val appInfo = packageManager.getApplicationInfo(packageName, 0)
-
-            val startTime = packageInfo.firstInstallTime
-            val endTime = System.currentTimeMillis()
-            val uid = appInfo.uid
-
-            val manager = context.getSystemService(
-                Context.NETWORK_STATS_SERVICE
-            ) as NetworkStatsManager
-
-            var download = 0L
-            var upload = 0L
-
-            val mobileDataSate = manager.queryDetailsForUid(
-                ConnectivityManager.TYPE_MOBILE,
-                null,
-                startTime,
-                endTime,
-                uid
-            )
-
-            val wifiState = manager.queryDetailsForUid(
-                ConnectivityManager.TYPE_WIFI,
-                null,
-                startTime,
-                endTime,
-                uid
-            )
-
-            val bucket = NetworkStats.Bucket()
-
-            mobileDataSate.use { stats ->
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-
-                    download += bucket.rxBytes
-                    upload += bucket.txBytes
-                }
-            }
-
-            wifiState.use { stats ->
-                while (stats.hasNextBucket()) {
-                    stats.getNextBucket(bucket)
-
-                    download += bucket.rxBytes
-                    upload += bucket.txBytes
-                }
-            }
-
-            download + upload
+    fun refreshAllAppList() = viewModelScope.launch(Dispatchers.IO) {
+        _appListState.value = AppListState.LOADING
+        try {
+            val apps = getAllDeviceApps()
+            val appInfoModelList = apps.map { it.toAppInformationModel() }
+            repository.insertAll(appInfoModelList)
+            _appListState.value = AppListState.SUCCESS
         } catch (e: Exception) {
-            0L
+            _appListState.value = AppListState.ERROR
         }
     }
 
-    fun hasUsagePermission(context: Context): Boolean {
-        return try {
-            val appOps = context.getSystemService(
-                Context.APP_OPS_SERVICE
-            ) as AppOpsManager
+    suspend fun getAllDeviceApps(): List<AppInformationUiModel> =
+        coroutineScope {
+            val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
+            apps.map { packageInfo ->
+                async(Dispatchers.IO) {
+                    val appInfo = packageInfo.applicationInfo ?: return@async null
+                    val totalInternetUsage = getAppNetworkUsage(
+                        context = getApplication(),
+                        uid = appInfo.uid,
+                        startTime = packageInfo.firstInstallTime
+                    )
 
-            val mode = appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
+                    AppInformationUiModel(
+                        appName = packageManager.getApplicationLabel(appInfo)
+                            .toString(),
+                        packageName = packageInfo.packageName,
+                        totalInternetUsage = totalInternetUsage,
+                        internetUsageAfterFirewall = 0,
+                        icon = getAppIcon(packageInfo.packageName),
+                        mobileDataAllowed = true,
+                        wifiAllowed = true,
+                        uid = appInfo.uid,
+                        isSystemApp = isSystemApp(packageInfo.packageName)
+                    )
+                }
+            }.awaitAll().filterNotNull()
+        }
 
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (e: Exception) {
-            false
+    private suspend fun convertToUiModels(appList: List<AppInformationModel>): List<AppInformationUiModel> =
+        appList.mapNotNull { item ->
+            try {
+                val icon = getAppIcon(item.packageName)
+                item.toUiModel(
+                    icon,
+                    isSystemApp = isSystemApp(item.packageName)
+                )
+            } catch (e: PackageManager.NameNotFoundException) {
+                repository.deleteAppWithPackageName(item.packageName)
+                null
+            }
+        }
+
+    fun filterApplications(filter: UsageFilter) {
+        filterJob?.cancel()
+        filterJob = viewModelScope.launch(Dispatchers.IO) {
+            _appListState.value = AppListState.LOADING
+            val sourceFlow = when (filter) {
+                UsageFilter.LOWEST_USAGE -> repository.getAllLowestUsageAfterFirewall()
+                UsageFilter.HIGHEST_USAGE -> repository.getAllHighestUsageAfterFirewall()
+                UsageFilter.ZERO_USAGE -> repository.getAllZeroUsageAfterFirewall()
+                UsageFilter.ALL -> repository.getAll()
+            }
+
+            sourceFlow
+                .catch { _appListState.value = AppListState.ERROR }
+                .collect { repositoryApps ->
+                    _appInfoList.value = convertToUiModels(repositoryApps)
+                    _appListState.value = AppListState.SUCCESS
+                }
         }
     }
+
 
     fun updateTotalInternetUsage(packageName: String) =
         viewModelScope.launch(Dispatchers.IO) {
-            val totalInternetUsage = getAppNetworkUsage(application, packageName)
+            val totalInternetUsage = getAppNetworkUsage(getApplication(), packageName)
             repository.updateTotalInternetUsage(
                 packageName,
                 totalInternetUsage
             )
         }
 
-    fun updateWifiAllowed(appInformationModel: AppInformationModel,isAllowed: Boolean) =
+    fun updateWifiAllowed(appInformationModel: AppInformationModel, isAllowed: Boolean) {
+        // Optimistic UI update
+        _appInfoList.value = _appInfoList.value.map { item ->
+            if (item.packageName == appInformationModel.packageName) {
+                item.copy(wifiAllowed = isAllowed)
+            } else {
+                item
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             repository.updateWifiState(
                 appInformationModel.packageName,
                 isAllowed
             )
         }
+    }
 
-    fun updateMobileDataAllowed(appInformationModel: AppInformationModel,isAllowed: Boolean) =
+    fun updateMobileDataAllowed(appInformationModel: AppInformationModel, isAllowed: Boolean) {
+        // Optimistic UI update
+        _appInfoList.value = _appInfoList.value.map { item ->
+            if (item.packageName == appInformationModel.packageName) {
+                item.copy(mobileDataAllowed = isAllowed)
+            } else {
+                item
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             repository.updateMobileDataState(
                 appInformationModel.packageName,
                 isAllowed
             )
         }
+    }
+
+    fun isSystemApp(packageName: String): Boolean {
+        return try {
+            val appInfo = packageManager.getApplicationInfo(packageName, 0)
+
+            appInfo.flags and (
+                    ApplicationInfo.FLAG_SYSTEM or
+                            ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+                    ) != 0
+
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
 }

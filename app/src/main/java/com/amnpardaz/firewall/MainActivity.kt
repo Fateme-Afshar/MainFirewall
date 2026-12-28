@@ -3,6 +3,7 @@ package com.amnpardaz.firewall
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,9 +12,11 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -23,15 +26,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.rememberNavController
+import com.amnpardaz.firewall.core.data.shreMethods.hasUsageStatsPermission
+import com.amnpardaz.firewall.core.data.ui.components.UsageAccessDialog
 import com.amnpardaz.firewall.core.data.ui.navigation.AppBottomNavigation
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavHost
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavigator
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
-import com.amnpardaz.firewall.features.managing_device_apps.data.broadcastReceiver.ApplicationChangesReceiver
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -40,6 +48,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var navigator: AppNavigator
+
+    private val appListViewModel: AppListViewModel by viewModels()
 
     private var showNotificationDialog by mutableStateOf(false)
     private var showUsageDialog by mutableStateOf(false)
@@ -100,17 +110,18 @@ class MainActivity : ComponentActivity() {
                     if (showNotificationDialog) {
                         DialogNotGrantedNotificationPermission()
                     }
-                    if (showUsageDialog) {
+                /*    if (showUsageDialog) {
                         UsageAccessDialog(
-                            onGrantPermission = {
+                            onPermissionGranted = {
                                 showUsageDialog = false
                                 openUsageAccessSettings(this)
                             },
                             onDismiss = {
                                 showUsageDialog = false
-                            }
+                            },
+                            appContext = this.application
                         )
-                    }
+                    }*/
                 }
             }
         }
@@ -125,7 +136,6 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         context.startActivity(intent)
     }
-
 
 
     @Composable
@@ -176,61 +186,9 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    @Composable
-    fun UsageAccessDialog(
-        onGrantPermission: () -> Unit,
-        onDismiss: () -> Unit
-    ) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = {
-                Text("Usage Access Required")
-            },
-            text = {
-                Text(
-                    "To monitor network usage for installed applications, " +
-                            "Firewall needs Usage Access permission. " +
-                            "Please enable it in your device settings."
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = onGrantPermission
-                ) {
-                    Text("Grant Permission")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismiss
-                ) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    fun hasUsageStatsPermission(context: Context): Boolean {
-        return try {
-            val appOps = context.getSystemService(
-                Context.APP_OPS_SERVICE
-            ) as AppOpsManager
-
-            val mode = appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
-
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (e: Exception) {
-            false
-        }
-    }
-
 
     override fun onResume() {
         super.onResume()
-        showUsageDialog = !hasUsageStatsPermission(this)
     }
 }
+

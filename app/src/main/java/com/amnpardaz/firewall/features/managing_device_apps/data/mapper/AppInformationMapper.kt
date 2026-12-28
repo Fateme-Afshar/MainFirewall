@@ -9,7 +9,7 @@ import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInfo
 
 
 fun AppInformationModel.toUiModel(
-    icon: Drawable
+    icon: Drawable,isSystemApp: Boolean
 ): AppInformationUiModel {
     return AppInformationUiModel(
         icon = icon,
@@ -19,7 +19,8 @@ fun AppInformationModel.toUiModel(
         internetUsageAfterFirewall = internetUsageAfterFirewall,
         mobileDataAllowed = mobileDataAllowed,
         wifiAllowed = wifiAllowed,
-        uid = uid
+        uid = uid,
+        isSystemApp = isSystemApp
     )
 }
 

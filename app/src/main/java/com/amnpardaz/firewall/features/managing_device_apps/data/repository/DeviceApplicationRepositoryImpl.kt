@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.collections.map
 
 @Singleton
 class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao: AppInformationDao) :
@@ -21,11 +22,16 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
 
 
     override suspend fun getAllHighestUsageAfterFirewall(): Flow<List<AppInformationModel>> =
-        appInformationDao.getAllHighUsageAfterFirewall().map { entities -> entities.map { entity -> entity.toDomain() } }
+        appInformationDao.getAllHighUsageAfterFirewall()
+            .map { entities -> entities.map { entity -> entity.toDomain() } }
 
     override suspend fun getAllLowestUsageAfterFirewall(): Flow<List<AppInformationModel>> =
-        appInformationDao.getAllLowUsageAfterFirewall().map { entities -> entities.map { entity -> entity.toDomain() } }
+        appInformationDao.getAllLowUsageAfterFirewall()
+            .map { entities -> entities.map { entity -> entity.toDomain() } }
 
+    override suspend fun getAllZeroUsageAfterFirewall(): Flow<List<AppInformationModel>> =
+        appInformationDao.getAllZeroUsageAfterFirewall()
+            .map { entities -> entities.map { entity -> entity.toDomain() } }
 
     override suspend fun getTotalInternetUsage(packageName: String): Flow<Long> =
         appInformationDao.getTotalInternetUsage(packageName)
@@ -51,7 +57,7 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     override suspend fun updateTotalInternetUsage(
         packageName: String,
         totalInternetUsage: Long
-    ): Int = appInformationDao.updateTotalInternetUsage(totalInternetUsage,packageName)
+    ): Int = appInformationDao.updateTotalInternetUsage(totalInternetUsage, packageName)
 
     override suspend fun updateMobileDataState(
         packageName: String,
