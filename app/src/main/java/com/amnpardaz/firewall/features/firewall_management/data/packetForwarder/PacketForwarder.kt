@@ -97,6 +97,7 @@ class PacketForwarder(
     ): UdpSession {
         val channel = DatagramChannel.open()
         channel.configureBlocking(true)
+        channel.socket().soTimeout = 30000
 
         // Critical: bypass the VPN for the upstream socket
         if (!vpnService.protect(channel.socket())) {
@@ -315,6 +316,7 @@ class PacketForwarder(
     ): UdpSession {
         val channel = DatagramChannel.open()
         channel.configureBlocking(true)
+        channel.socket().soTimeout = 30000
 
         if (!vpnService.protect(channel.socket())) {
             channel.close()

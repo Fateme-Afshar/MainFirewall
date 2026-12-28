@@ -1,6 +1,7 @@
 package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_details
 
 import android.widget.ImageView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,18 +13,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,141 +85,208 @@ fun AppDetailsPresentation(
         )
     }
 
+    if (state == AppDetailsState.ERROR) {
+        AlertDialog(
+            onDismissRequest = onBackClick,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text("Something went wrong")
+            },
+            text = {
+                Text(
+                    text = errMsg,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onBackClick) {
+                    Text("Go Back")
+                }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        IconButton(onClick = onBackClick) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back"
-            )
-        }
 
-        if (state == AppDetailsState.ERROR) {
-            AlertDialog(
-                onDismissRequest = onBackClick,
-                title = {
-                    Text("Something went wrong")
-                },
-                text = {
-                    Text(
-                        text = errMsg,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = onBackClick) {
-                        Text("Go Back")
-                    }
-                }
-            )
-        }
-
-
-        Card(
+        // Top bar
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp)
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Text(
+                text = "App Details",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Application information
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Row(
+                modifier = Modifier.padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.size(68.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    AndroidView(
+                        factory = {
+                            ImageView(it).apply {
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                            }
+                        },
+                        update = {
+                            it.setImageDrawable(appIcon)
+                        },
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = app.appName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Text(
+                        text = app.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Internet usage section
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Internet Usage",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                UsageCard(
+                    title = "Total Usage",
+                    usage = totalInternetUsage,
+                    modifier = Modifier.weight(1f)
+                )
+
+                UsageCard(
+                    title = "After Firewall",
+                    usage = internetUsageAfterFirewall,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Network permissions section
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-
-                AndroidView(
-                    factory = { ImageView(it) },
-                    update = {
-                        it.setImageDrawable(appIcon)
-                    },
-                    modifier = Modifier.size(44.dp)
-                )
-                Spacer(Modifier.height(12.dp))
-
                 Text(
-                    text = app.appName,
-                    style = MaterialTheme.typography.titleLarge,
+                    text = "Network Permissions",
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
 
                 Text(
-                    text = app.packageName,
+                    text = "Control this application's network access.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
 
-        Text(
-            text = "Internet Usage",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Column {
+                    PermissionItem(
+                        icon = Icons.Default.Wifi,
+                        title = "Wi-Fi Access",
+                        description = "Allow this app to use Wi-Fi",
+                        checked = wifiAllowed,
+                        onCheckedChange = { newValue ->
+                            wifiAllowed = newValue
+                            app.wifiAllowed = newValue
+                            viewModel.updateWifiAllowed(app)
+                        }
+                    )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            UsageCard(
-                title = "Total Usage",
-                usage = totalInternetUsage,
-                modifier = Modifier.weight(1f)
-            )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
 
-            UsageCard(
-                title = "After Firewall",
-                usage = internetUsageAfterFirewall,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Text(
-            text = "Network Permissions",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column {
-
-                PermissionItem(
-                    icon = Icons.Default.Wifi,
-                    title = "Wi-Fi Access",
-                    description = "Allow this app to use Wi-Fi",
-                    checked = wifiAllowed,
-                    onCheckedChange = { newValue ->
-                        app.wifiAllowed = newValue
-                        wifiAllowed = newValue
-                        viewModel.updateWifiAllowed(app)
-                    }
-                )
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-
-                PermissionItem(
-                    icon = Icons.Default.SignalCellularAlt,
-                    title = "Mobile Data",
-                    description = "Allow this app to use mobile data",
-                    checked = mobileDataAllowed,
-                    onCheckedChange = { newValue ->
-                        mobileDataAllowed = newValue
-                        app.mobileDataAllowed = newValue
-                        viewModel.updateMobileDataAllowed(app)
-                    }
-                )
+                    PermissionItem(
+                        icon = Icons.Default.SignalCellularAlt,
+                        title = "Mobile Data",
+                        description = "Allow this app to use mobile data",
+                        checked = mobileDataAllowed,
+                        onCheckedChange = { newValue ->
+                            mobileDataAllowed = newValue
+                            app.mobileDataAllowed = newValue
+                            viewModel.updateMobileDataAllowed(app)
+                        }
+                    )
+                }
             }
         }
-    }
 
+        Spacer(modifier = Modifier.height(8.dp))
+    }
 }
 
 @Composable

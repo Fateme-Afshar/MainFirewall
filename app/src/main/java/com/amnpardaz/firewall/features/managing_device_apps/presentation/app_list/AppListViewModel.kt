@@ -247,7 +247,7 @@ class AppListViewModel @Inject constructor(
                 appInformationModel.packageName,
                 isAllowed
             )
-            _updateNetworkState.value = UpdateNetworkState.ERROR
+            _updateNetworkState.value= UpdateNetworkState.ERROR
         }
     }
 

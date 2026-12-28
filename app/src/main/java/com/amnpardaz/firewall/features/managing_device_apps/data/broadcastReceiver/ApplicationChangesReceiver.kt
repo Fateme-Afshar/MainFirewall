@@ -15,12 +15,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class ApplicationChangesReceiver : BroadcastReceiver() {
 
+    @Inject
     lateinit var addNewDeviceApplicationUseCase: AddNewDeviceApplicationUseCase
+
+    @Inject
     lateinit var deleteApplicationUseCase: DeleteApplicationUseCase
+
+    @Inject
     lateinit var getNetworkTypeUseCase: GetNetworkTypeUseCase
 
 
@@ -29,7 +35,10 @@ class ApplicationChangesReceiver : BroadcastReceiver() {
         if (packageName == context.packageName) return
         val isReplacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
 
-        Log.d("AppChanges", "Received action: ${intent.action} for package: $packageName, isReplacing: $isReplacing")
+        Log.d(
+            "AppChanges",
+            "Received action: ${intent.action} for package: $packageName, isReplacing: $isReplacing"
+        )
 
 
         when (intent.action) {
@@ -46,7 +55,8 @@ class ApplicationChangesReceiver : BroadcastReceiver() {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        val currentNetworkType = getNetworkTypeUseCase.networkType().firstOrNull() ?: NetworkType.both
+                        val currentNetworkType =
+                            getNetworkTypeUseCase.networkType().firstOrNull() ?: NetworkType.both
                         val appLabel = packageManager.getApplicationLabel(appInfo).toString()
 
                         addNewDeviceApplicationUseCase.addNewDeviceApplication(
@@ -77,7 +87,10 @@ class ApplicationChangesReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         deleteApplicationUseCase.deleteDeviceApplication(packageName)
-                        Log.d("AppChanges", "Successfully removed uninstalled app from DB: $packageName")
+                        Log.d(
+                            "AppChanges",
+                            "Successfully removed uninstalled app from DB: $packageName"
+                        )
                     } catch (e: Exception) {
                         Log.e("AppChanges", "Failed to remove uninstalled app: $packageName", e)
                     } finally {
