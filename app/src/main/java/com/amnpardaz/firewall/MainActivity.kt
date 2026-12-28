@@ -2,21 +2,19 @@ package com.amnpardaz.firewall
 
 
 import android.Manifest
-import android.app.AppOpsManager
-import android.app.Application
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -31,15 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.core.net.toUri
 import androidx.navigation.compose.rememberNavController
-import com.amnpardaz.firewall.core.data.shreMethods.hasUsageStatsPermission
-import com.amnpardaz.firewall.core.data.ui.components.UsageAccessDialog
 import com.amnpardaz.firewall.core.data.ui.navigation.AppBottomNavigation
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavHost
 import com.amnpardaz.firewall.core.data.ui.navigation.AppNavigator
 import com.amnpardaz.firewall.core.theme.ui.theme.FirewallApplicationTheme
-import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -49,10 +44,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var navigator: AppNavigator
 
-    private val appListViewModel: AppListViewModel by viewModels()
-
     private var showNotificationDialog by mutableStateOf(false)
-    private var showUsageDialog by mutableStateOf(false)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
@@ -110,18 +102,10 @@ class MainActivity : ComponentActivity() {
                     if (showNotificationDialog) {
                         DialogNotGrantedNotificationPermission()
                     }
-                /*    if (showUsageDialog) {
-                        UsageAccessDialog(
-                            onPermissionGranted = {
-                                showUsageDialog = false
-                                openUsageAccessSettings(this)
-                            },
-                            onDismiss = {
-                                showUsageDialog = false
-                            },
-                            appContext = this.application
-                        )
-                    }*/
+                BatteryOptimizationDialog(
+                    onPermissionGranted = {},
+                    onDismiss = {}
+                )
                 }
             }
         }
@@ -132,9 +116,77 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    fun openUsageAccessSettings(context: Context) {
-        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-        context.startActivity(intent)
+    @SuppressLint("BatteryLife")
+    @Composable
+    fun BatteryOptimizationDialog(
+        onPermissionGranted: () -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        val context = LocalContext.current
+
+        val powerManager = remember {
+            context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        }
+
+        var showDialog by remember {
+            mutableStateOf(
+                !powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            )
+        }
+
+        val settingsLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartActivityForResult()
+        ) {
+            val isGranted = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+
+            if (isGranted) {
+                showDialog = false
+                onPermissionGranted()
+            }
+        }
+
+        if (showDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showDialog = false
+                    onDismiss()
+                },
+                title = {
+                    Text("Battery Optimization")
+                },
+                text = {
+                    Text(
+                        "To keep Firewall running reliably in the background, " +
+                                "please allow it to ignore battery optimizations."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val intent = Intent(
+                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+                            ).apply {
+                                data = "package:${context.packageName}".toUri()
+                            }
+
+                            settingsLauncher.launch(intent)
+                        }
+                    ) {
+                        Text("Allow")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showDialog = false
+                            onDismiss()
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 
 
@@ -184,11 +236,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         )
-    }
-
-
-    override fun onResume() {
-        super.onResume()
     }
 }
 

@@ -52,6 +52,10 @@ class AppListViewModel @Inject constructor(
     private var isJobRunning = false
     private var filterJob: Job? = null
 
+    init {
+        getAllInstalledApp()
+    }
+
     private fun getAppIcon(packageName: String): Drawable {
         return iconCache.computeIfAbsent(packageName) {
             try {
@@ -77,9 +81,10 @@ class AppListViewModel @Inject constructor(
                         val appInfoList: List<AppInformationUiModel> = getAllDeviceApps()
                         val appInfoModelList = appInfoList.map { it.toAppInformationModel() }
                         repository.insertAll(appInfoModelList)
+                    } else {
+                        _appInfoList.value = convertToUiModels(appList)
+                        _appListState.value = AppListState.SUCCESS
                     }
-                    _appInfoList.value = convertToUiModels(appList)
-                    _appListState.value = AppListState.SUCCESS
                 }
 
             } catch (e: Exception) {
@@ -94,6 +99,8 @@ class AppListViewModel @Inject constructor(
             val apps = getAllDeviceApps()
             val appInfoModelList = apps.map { it.toAppInformationModel() }
             repository.insertAll(appInfoModelList)
+            val myPackageName = getApplication<Application>().packageName
+            repository.deleteAppWithPackageName(myPackageName)
             _appListState.value = AppListState.SUCCESS
         } catch (e: Exception) {
             _appListState.value = AppListState.ERROR
@@ -102,7 +109,9 @@ class AppListViewModel @Inject constructor(
 
     suspend fun getAllDeviceApps(): List<AppInformationUiModel> =
         coroutineScope {
+            val myPackageName = getApplication<Application>().packageName
             val apps = packageManager.getInstalledPackages(PackageManager.GET_META_DATA)
+            apps.removeAll { it.packageName == myPackageName }
             apps.map { packageInfo ->
                 async(Dispatchers.IO) {
                     val appInfo = packageInfo.applicationInfo ?: return@async null
@@ -128,19 +137,39 @@ class AppListViewModel @Inject constructor(
             }.awaitAll().filterNotNull()
         }
 
-    private suspend fun convertToUiModels(appList: List<AppInformationModel>): List<AppInformationUiModel> =
-        appList.mapNotNull { item ->
+    private fun convertToUiModels(appList: List<AppInformationModel>): List<AppInformationUiModel> {
+        val myPackageName = getApplication<Application>().packageName
+        val stalePackages = mutableListOf<String>()
+
+        val uiModels = appList.mapNotNull { item ->
+            if (item.packageName == myPackageName) {
+                stalePackages.add(item.packageName)
+                return@mapNotNull null
+            }
             try {
-                val icon = getAppIcon(item.packageName)
-                item.toUiModel(
-                    icon,
-                    isSystemApp = isSystemApp(item.packageName)
-                )
-            } catch (e: PackageManager.NameNotFoundException) {
-                repository.deleteAppWithPackageName(item.packageName)
-                null
+                packageManager.getApplicationInfo(item.packageName, 0)
+            } catch (_: PackageManager.NameNotFoundException) {
+                stalePackages.add(item.packageName)
+                return@mapNotNull null
+            }
+
+            val icon = getAppIcon(item.packageName)
+            item.toUiModel(
+                icon,
+                isSystemApp = isSystemApp(item.packageName)
+            )
+        }
+
+        if (stalePackages.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                stalePackages.forEach { pkg ->
+                    repository.deleteAppWithPackageName(pkg)
+                }
             }
         }
+
+        return uiModels
+    }
 
     fun filterApplications(filter: UsageFilter) {
         filterJob?.cancel()

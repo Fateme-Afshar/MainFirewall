@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 
 sealed class BottomNavItem(
@@ -125,15 +124,12 @@ fun AppBottomNavigation(
                         onClick = {
                             if (currentRoute != item.route) {
                                 navController.navigate(item.route) {
-                                    popUpTo(
-                                        navController.graph.findStartDestination().id
-                                    ) {
-                                        inclusive = false
-                                        saveState = false
+                                    popUpTo(Screen.FirewallManagement.route) {
+                                        saveState = true
                                     }
 
                                     launchSingleTop = true
-                                    restoreState = false
+                                    restoreState = true
                                 }
                             }
                         },

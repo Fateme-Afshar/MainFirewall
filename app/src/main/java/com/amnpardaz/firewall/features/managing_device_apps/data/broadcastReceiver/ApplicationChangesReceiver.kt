@@ -26,6 +26,7 @@ class ApplicationChangesReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val packageName = intent.data?.schemeSpecificPart ?: return
+        if (packageName == context.packageName) return
         val isReplacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
 
         Log.d("AppChanges", "Received action: ${intent.action} for package: $packageName, isReplacing: $isReplacing")

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
@@ -58,11 +59,6 @@ fun AppListPresentation(
     viewModel: AppListViewModel = hiltViewModel(),
     onAppClick: (AppInformationUiModel) -> Unit
 ) {
-
-    LaunchedEffect(Unit) {
-        viewModel.getAllInstalledApp()
-    }
-
     val apps by viewModel.appInfoListState.collectAsStateWithLifecycle()
 
     AppList(
@@ -71,7 +67,6 @@ fun AppListPresentation(
         onAppClick = onAppClick,
         viewModel = viewModel
     )
-
 }
 
 @Composable
@@ -108,10 +103,6 @@ fun AppList(
     val listState = rememberLazyListState()
     val displayedApps = remember(filteredApps, visibleItemCount) {
         filteredApps.take(visibleItemCount)
-    }
-
-    LaunchedEffect(filteredApps) {
-        listState.animateScrollToItem(0)
     }
 
     LaunchedEffect(listState, filteredApps.size, visibleItemCount) {
@@ -209,7 +200,7 @@ fun AppUsageItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
-                bitmap = iconBitmap,
+                bitmap =  iconBitmap,
                 contentDescription = app.appName,
                 modifier = Modifier.size(44.dp)
             )
@@ -224,6 +215,16 @@ fun AppUsageItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (app.isSystemApp) {
+                Spacer(Modifier.width(4.dp))
+
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "System App",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
 
             NetworkStatus(
                 icon = Icons.Default.Wifi,

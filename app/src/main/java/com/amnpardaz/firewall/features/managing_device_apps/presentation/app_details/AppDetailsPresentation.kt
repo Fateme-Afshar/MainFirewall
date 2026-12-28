@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,10 +53,20 @@ fun AppDetailsPresentation(
     onBackClick: () -> Unit,
 ) {
     val showDialog by viewModel.showUsagePermissionGrantedDialog.collectAsState()
+    val state by viewModel.appDetailsState.collectAsStateWithLifecycle()
+    val errMsg by viewModel.errorMsg.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         viewModel.getAppTotalAndAfterFirewallInternetUsage(app)
         viewModel.hasUsageAccess()
     }
+
+
+    var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
+    var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
+
+    val totalInternetUsage by viewModel.totalInternetUsage.collectAsStateWithLifecycle()
+    val internetUsageAfterFirewall by viewModel.internetUsageAfterFirewall.collectAsStateWithLifecycle()
+    val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
 
     if (showDialog) {
         UsageAccessDialog(
@@ -69,15 +81,6 @@ fun AppDetailsPresentation(
         )
     }
 
-
-    var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
-    var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
-
-    val totalInternetUsage by viewModel.totalInternetUsage.collectAsStateWithLifecycle()
-    val internetUsageAfterFirewall by viewModel.internetUsageAfterFirewall.collectAsStateWithLifecycle()
-    val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
-
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -91,6 +94,27 @@ fun AppDetailsPresentation(
                 contentDescription = "Back"
             )
         }
+
+        if (state == AppDetailsState.ERROR) {
+            AlertDialog(
+                onDismissRequest = onBackClick,
+                title = {
+                    Text("Something went wrong")
+                },
+                text = {
+                    Text(
+                        text = errMsg,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = onBackClick) {
+                        Text("Go Back")
+                    }
+                }
+            )
+        }
+
 
         Card(
             modifier = Modifier.fillMaxWidth(),

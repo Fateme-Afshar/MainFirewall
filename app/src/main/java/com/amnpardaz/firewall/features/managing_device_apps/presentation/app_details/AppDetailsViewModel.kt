@@ -86,6 +86,14 @@ class AppDetailsViewModel @Inject constructor(
 
                     return@collect
                 }
+                try {
+                    packageManager.getApplicationInfo(appInformationModel.packageName, 0)
+                } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                    repository.deleteAppWithPackageName(appInformationModel.packageName)
+                    _errorMsg.value = "App is uninstalled!"
+                    _appDetailsState.value = AppDetailsState.ERROR
+                    return@collect
+                }
                 _totalInternetUsage.value = getAppNetworkUsage(
                     application, appInformationModel.packageName,
                 )
