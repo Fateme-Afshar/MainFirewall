@@ -14,7 +14,11 @@ import android.net.ConnectivityManager
 import android.os.Process
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.amnpardaz.firewall.core.data.observers.NetworkTypeObserver
 import com.amnpardaz.firewall.core.data.shreMethods.getAppNetworkUsage
+import com.amnpardaz.firewall.core.domain.model.NetworkType
+import com.amnpardaz.firewall.core.domain.usecase.GetNetworkTypeUseCase
+import com.amnpardaz.firewall.core.domain.usecase.UpdateNetworkTypeUseCase
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
@@ -39,7 +43,10 @@ import javax.inject.Inject
 @HiltViewModel
 class AppListViewModel @Inject constructor(
     application: Application,
-    private val repository: DeviceApplicationRepositoryImpl
+    private val repository: DeviceApplicationRepositoryImpl,
+    private val networkTypeObserver: NetworkTypeObserver,
+    private val getNetworkTypeUseCase: GetNetworkTypeUseCase,
+    private val updateNetworkTypeUseCase: UpdateNetworkTypeUseCase,
 ) : AndroidViewModel(application) {
     private val packageManager = application.packageManager
     private val _appInfoList = MutableStateFlow<List<AppInformationUiModel>>(emptyList())
@@ -48,6 +55,10 @@ class AppListViewModel @Inject constructor(
     private val _appListState = MutableStateFlow(AppListState.INITIAL)
     val appListState: StateFlow<AppListState> = _appListState.asStateFlow()
 
+    private val _updateNetworkState = MutableStateFlow(UpdateNetworkState.INITIAL)
+    val updateNetworkState: StateFlow<UpdateNetworkState> = _updateNetworkState.asStateFlow()
+    private val _networkTypeMutableState = MutableStateFlow(NetworkType.both)
+    val networkTypeState = _networkTypeMutableState.asStateFlow()
     private val iconCache = ConcurrentHashMap<String, Drawable>()
     private var isJobRunning = false
     private var filterJob: Job? = null
@@ -202,7 +213,7 @@ class AppListViewModel @Inject constructor(
         }
 
     fun updateWifiAllowed(appInformationModel: AppInformationModel, isAllowed: Boolean) {
-        // Optimistic UI update
+
         _appInfoList.value = _appInfoList.value.map { item ->
             if (item.packageName == appInformationModel.packageName) {
                 item.copy(wifiAllowed = isAllowed)
@@ -211,15 +222,18 @@ class AppListViewModel @Inject constructor(
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
+            _updateNetworkState.value = UpdateNetworkState.LOADING
             repository.updateWifiState(
                 appInformationModel.packageName,
                 isAllowed
             )
+
+            _updateNetworkState.value = UpdateNetworkState.SUCCESS
         }
     }
 
     fun updateMobileDataAllowed(appInformationModel: AppInformationModel, isAllowed: Boolean) {
-        // Optimistic UI update
+
         _appInfoList.value = _appInfoList.value.map { item ->
             if (item.packageName == appInformationModel.packageName) {
                 item.copy(mobileDataAllowed = isAllowed)
@@ -228,10 +242,12 @@ class AppListViewModel @Inject constructor(
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
+            _updateNetworkState.value = UpdateNetworkState.LOADING
             repository.updateMobileDataState(
                 appInformationModel.packageName,
                 isAllowed
             )
+            _updateNetworkState.value = UpdateNetworkState.ERROR
         }
     }
 
@@ -248,4 +264,47 @@ class AppListViewModel @Inject constructor(
             false
         }
     }
+
+    fun updateNetworkType(enableMobileAccess: Boolean, enableWifiAccess: Boolean) {
+        viewModelScope.launch {
+            _updateNetworkState.value = UpdateNetworkState.LOADING
+            val networkType = getNetworkType(enableMobileAccess, enableWifiAccess)
+
+            networkTypeObserver.networkTypeValueSate.value = networkType
+            updateNetworkTypeUseCase.update(
+                networkType
+            )
+
+            repository.updateAllAppsWifiState(enableWifiAccess)
+            repository.updateAllAppsMobileDataState(enableMobileAccess)
+
+            _updateNetworkState.value = UpdateNetworkState.SUCCESS
+        }
+    }
+
+    private fun getNetworkType(
+        enableMobileAccess: Boolean,
+        enableWifiAccess: Boolean,
+    ): NetworkType {
+
+        if (enableMobileAccess && enableWifiAccess)
+            return NetworkType.both
+
+        if (!enableMobileAccess && !enableWifiAccess)
+            return NetworkType.none
+
+        if (enableWifiAccess) return NetworkType.wifi
+
+        return NetworkType.mobileData
+
+    }
+
+    fun networkType() {
+        viewModelScope.launch {
+            getNetworkTypeUseCase.networkType().collect {
+                _networkTypeMutableState.value = it
+            }
+        }
+    }
+
 }

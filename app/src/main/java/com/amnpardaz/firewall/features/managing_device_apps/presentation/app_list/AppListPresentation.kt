@@ -23,9 +23,11 @@ import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,9 +45,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amnpardaz.firewall.core.domain.model.NetworkType
 import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.components.ApplicationsHeader
@@ -82,12 +87,26 @@ fun AppList(
         mutableStateOf(UsageFilter.ALL)
     }
 
+    val networkType by viewModel.networkTypeState.collectAsStateWithLifecycle()
     val appListState by viewModel.appListState.collectAsStateWithLifecycle()
+    val updateNetworkState by viewModel.updateNetworkState.collectAsStateWithLifecycle()
 
     var visibleItemCount by remember { mutableIntStateOf(20) }
+    var enableAllAppsWifiAccess by remember { mutableStateOf(true) }
+    var enableAllAppsMobileDataAccess by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        viewModel.networkType()
+    }
 
     LaunchedEffect(searchQuery, selectedFilter) {
         visibleItemCount = 20
+    }
+
+    LaunchedEffect(networkType) {
+        enableAllAppsWifiAccess = networkType == NetworkType.wifi || networkType == NetworkType.both
+        enableAllAppsMobileDataAccess =
+            networkType == NetworkType.mobileData || networkType == NetworkType.both
     }
 
     val filteredApps = remember(apps, searchQuery) {
@@ -116,13 +135,16 @@ fun AppList(
             }
     }
 
+    if(updateNetworkState == UpdateNetworkState.LOADING){
+        LoadingDialog()
+    }
+
     Column(
         modifier = modifier.fillMaxSize()
     ) {
 
         ApplicationsHeader(
             filteredCount = filteredApps.size,
-            displayedCount = displayedApps.size,
             selectedFilter = selectedFilter,
             appListState = appListState,
             onFilterSelected = {
@@ -132,9 +154,20 @@ fun AppList(
             onRetry = { viewModel.getAllInstalledApp() },
             searchQuery = searchQuery,
             onSearchQueryChanged = {
-                searchQuery =it
+                searchQuery = it
             },
-            modifier = modifier
+            modifier = modifier,
+            wifiFilterEnabled = enableAllAppsWifiAccess,
+            mobileDataFilterEnabled = enableAllAppsMobileDataAccess,
+            onWifiFilterChanged = {
+                enableAllAppsWifiAccess = it
+                viewModel.updateNetworkType(enableAllAppsMobileDataAccess, enableAllAppsWifiAccess)
+
+            },
+            onMobileDataFilterChanged = {
+                enableAllAppsMobileDataAccess = it
+                viewModel.updateNetworkType(enableAllAppsMobileDataAccess, enableAllAppsWifiAccess)
+            }
         )
 
         if (appListState == AppListState.SUCCESS) {
@@ -200,7 +233,7 @@ fun AppUsageItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
-                bitmap =  iconBitmap,
+                bitmap = iconBitmap,
                 contentDescription = app.appName,
                 modifier = Modifier.size(44.dp)
             )
@@ -244,7 +277,7 @@ fun AppUsageItem(
 }
 
 @Composable
-private fun NetworkStatus(
+fun NetworkStatus(
     icon: ImageVector,
     allowed: Boolean,
     onClick: () -> Unit
@@ -278,4 +311,42 @@ fun formatBytes(bytes: Long): String {
     }
 
     return String.format(Locale.US, "%.2f %s", size, units[index])
+}
+
+@Composable
+fun LoadingDialog(
+    message: String = "Please wait..."
+) {
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = 24.dp,
+                    vertical = 24.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 3.dp
+                )
+
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+        }
+    }
 }

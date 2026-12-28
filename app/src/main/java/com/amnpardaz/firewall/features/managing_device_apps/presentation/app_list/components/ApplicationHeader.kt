@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -31,7 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListState
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.NetworkStatus
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.utils.UsageFilter
 
 fun UsageFilter.displayName(): String = when (this) {
@@ -45,13 +50,16 @@ fun UsageFilter.displayName(): String = when (this) {
 @Composable
 fun ApplicationsHeader(
     filteredCount: Int,
-    displayedCount: Int,
     searchQuery: String,
     onSearchQueryChanged: (String) -> Unit,
     selectedFilter: UsageFilter,
     appListState: AppListState,
     onFilterSelected: (UsageFilter) -> Unit,
     onRetry: (() -> Unit)? = null,
+    wifiFilterEnabled: Boolean,
+    mobileDataFilterEnabled: Boolean,
+    onWifiFilterChanged: (Boolean) -> Unit,
+    onMobileDataFilterChanged: (Boolean) -> Unit,
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier,
 ) {
     var isFilterMenuExpanded by remember { mutableStateOf(false) }
@@ -81,14 +89,6 @@ fun ApplicationsHeader(
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = "$filteredCount found",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -207,9 +207,39 @@ fun ApplicationsHeader(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(2.dp))
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(Modifier.width(16.dp))
+            Text(
+                text = "$filteredCount found",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            NetworkStatus(
+                icon = Icons.Default.Wifi,
+                allowed = wifiFilterEnabled,
+                onClick = { onWifiFilterChanged(!wifiFilterEnabled) }
+            )
+
+            Spacer(Modifier.width(8.dp))
+
+            NetworkStatus(
+                icon = Icons.Default.SignalCellularAlt,
+                allowed = mobileDataFilterEnabled,
+                onClick = { onMobileDataFilterChanged(!mobileDataFilterEnabled) }
+            )
+            Spacer(Modifier.width(24.dp))
+        }
         // Divider + loading indicator
         Box(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(
@@ -277,4 +307,5 @@ fun ApplicationsHeader(
         }
     }
 }
+
 

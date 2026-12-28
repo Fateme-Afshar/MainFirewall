@@ -25,6 +25,8 @@ interface DeviceApplicationRepository {
         totalInternetUsage: Long
     ): Int
     suspend fun updateMobileDataState(packageName: String,mobileDataAllowed: Boolean): Int
+    suspend fun updateAllAppsWifiState(wifiAllowed: Boolean): Int
+    suspend fun updateAllAppsMobileDataState(mobileDataAllowed: Boolean): Int
     suspend fun deleteAppWithPackageName(packageName : String): Int
     suspend fun deleteAll(): Int
 }
