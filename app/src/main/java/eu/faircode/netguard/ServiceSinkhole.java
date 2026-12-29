@@ -65,6 +65,14 @@ public class ServiceSinkhole extends VpnService {
 
     protected native void jni_done(long context);
 
+    // Helper for Kotlin subclasses: Kotlin reports "Constructor of the
+    // inner class 'Builder' can only be called with a receiver of the
+    // containing class" for VpnService.Builder() called from a
+    // VpnService subclass, so the Builder is created here in Java.
+    protected Builder newVpnBuilder() {
+        return new Builder();
+    }
+
     // Copied from NetGard ServiceSinkhole.onCreate (native init part)
     protected void createJniContext() {
         if (jniContext != 0) {

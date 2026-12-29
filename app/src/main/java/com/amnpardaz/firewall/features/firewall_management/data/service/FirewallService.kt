@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Process
@@ -467,7 +466,7 @@ class FirewallVpnService : ServiceSinkhole() {
             return
         }
 
-        val builder = VpnService.Builder()
+        val builder = newVpnBuilder()
             .setSession("My Firewall")
             .addAddress("10.0.0.2", 32)
             .addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128)
