@@ -56,7 +56,7 @@ fun FirewallManagementPresentation(
     }
 
     LaunchedEffect(isConnected) {
-        if (isConnected && VpnService.prepare(context) == null) {
+        if (isConnected && VpnService.prepare(context) == null && viewModel.tryConsumeAutoStart()) {
             startFireWall(context)
         }
     }

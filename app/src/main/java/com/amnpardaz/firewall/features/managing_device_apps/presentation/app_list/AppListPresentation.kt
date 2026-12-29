@@ -32,9 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -81,17 +81,16 @@ fun AppList(
     onAppClick: (AppInformationUiModel) -> Unit,
     viewModel: AppListViewModel
 ) {
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    var selectedFilter by remember {
-        mutableStateOf(UsageFilter.ALL)
-    }
+    var selectedFilterName by rememberSaveable { mutableStateOf(UsageFilter.ALL.name) }
+    val selectedFilter = UsageFilter.valueOf(selectedFilterName)
 
     val networkType by viewModel.networkTypeState.collectAsStateWithLifecycle()
     val appListState by viewModel.appListState.collectAsStateWithLifecycle()
     val updateNetworkState by viewModel.updateNetworkState.collectAsStateWithLifecycle()
+    val totalCount by viewModel.totalCountState.collectAsStateWithLifecycle()
 
-    var visibleItemCount by remember { mutableIntStateOf(20) }
     var enableAllAppsWifiAccess by remember { mutableStateOf(true) }
     var enableAllAppsMobileDataAccess by remember { mutableStateOf(true) }
 
@@ -99,8 +98,8 @@ fun AppList(
         viewModel.networkType()
     }
 
-    LaunchedEffect(searchQuery, selectedFilter) {
-        visibleItemCount = 20
+    LaunchedEffect(Unit) {
+        viewModel.restorePagingState(searchQuery, selectedFilter)
     }
 
     LaunchedEffect(networkType) {
@@ -109,28 +108,14 @@ fun AppList(
             networkType == NetworkType.mobileData || networkType == NetworkType.both
     }
 
-    val filteredApps = remember(apps, searchQuery) {
-        if (searchQuery.isBlank()) {
-            apps
-        } else {
-            val query = searchQuery.trim()
-            apps.filter { app ->
-                app.appName.contains(query, ignoreCase = true)
-            }
-        }
-    }
     val listState = rememberLazyListState()
-    val displayedApps = remember(filteredApps, visibleItemCount) {
-        filteredApps.take(visibleItemCount)
-    }
-
-    LaunchedEffect(listState, filteredApps.size, visibleItemCount) {
+    LaunchedEffect(listState, apps.size) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastVisibleIndex ->
-                if (lastVisibleIndex != null && lastVisibleIndex >= visibleItemCount - 5) {
-                    if (visibleItemCount < filteredApps.size) {
-                        visibleItemCount = (visibleItemCount + 20).coerceAtMost(filteredApps.size)
-                    }
+                if (lastVisibleIndex != null && apps.isNotEmpty() &&
+                    lastVisibleIndex >= apps.size - 5
+                ) {
+                    viewModel.loadNextPage()
                 }
             }
     }
@@ -144,17 +129,18 @@ fun AppList(
     ) {
 
         ApplicationsHeader(
-            filteredCount = filteredApps.size,
+            filteredCount = totalCount,
             selectedFilter = selectedFilter,
             appListState = appListState,
             onFilterSelected = {
                 viewModel.filterApplications(it)
-                selectedFilter = it
+                selectedFilterName = it.name
             },
             onRetry = { viewModel.getAllInstalledApp() },
             searchQuery = searchQuery,
             onSearchQueryChanged = {
                 searchQuery = it
+                viewModel.setSearchQuery(it)
             },
             modifier = modifier,
             wifiFilterEnabled = enableAllAppsWifiAccess,
@@ -178,7 +164,7 @@ fun AppList(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(
-                    items = displayedApps,
+                    items = apps,
                     key = { it.packageName },
                     contentType = { "app_item" }
                 ) { app ->

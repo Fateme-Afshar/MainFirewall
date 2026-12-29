@@ -29,6 +29,14 @@ class FirewallManagementViewModel @Inject constructor(
     private val _firewallTrafficMutableValue = MutableStateFlow(0L)
     val firewallTrafficState = _firewallTrafficMutableValue.asStateFlow()
 
+    private var autoStartConsumed = false
+
+    fun tryConsumeAutoStart(): Boolean {
+        if (autoStartConsumed) return false
+        autoStartConsumed = true
+        return true
+    }
+
     fun isFirewallConnected() = viewModelScope.launch {
         lastFirewallConnectionStateUseCase.isFirewallConnected().collect {
             _isFirewallConnectedMutableValue.value = it

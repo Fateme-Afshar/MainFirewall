@@ -13,17 +13,35 @@ interface AppInformationDao : BaseDao<AppInformationEntity> {
     @Query("SELECT * FROM app_information WHERE packageName= :packageName")
     fun get(packageName: String): Flow<AppInformationEntity?>
 
-    @Query("SELECT wifiAllowed,mobileDataAllowed,appName,packageName FROM app_information")
+    @Query("SELECT wifiAllowed,mobileDataAllowed,appName,packageName,uid FROM app_information")
     fun getAll(): Flow<List<AppListModel>>
 
-    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information ORDER BY internetUsageAfterFirewall DESC")
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information ORDER BY internetUsageAfterFirewall DESC")
     fun getAllHighUsageAfterFirewall(): Flow<List<AppListModel>>
 
-    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information ORDER BY internetUsageAfterFirewall ASC")
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information ORDER BY internetUsageAfterFirewall ASC")
     fun getAllLowUsageAfterFirewall(): Flow<List<AppListModel>>
 
-    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information where internetUsageAfterFirewall = 0")
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information where internetUsageAfterFirewall = 0")
     fun getAllZeroUsageAfterFirewall(): Flow<List<AppListModel>>
+
+    @Query("SELECT wifiAllowed,mobileDataAllowed,appName,packageName,uid FROM app_information WHERE appName LIKE '%' || :searchQuery || '%' ORDER BY packageName LIMIT :limit OFFSET :offset")
+    suspend fun getPageAll(searchQuery: String, limit: Int, offset: Int): List<AppListModel>
+
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information WHERE appName LIKE '%' || :searchQuery || '%' ORDER BY internetUsageAfterFirewall DESC, packageName LIMIT :limit OFFSET :offset")
+    suspend fun getPageHighestUsage(searchQuery: String, limit: Int, offset: Int): List<AppListModel>
+
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information WHERE appName LIKE '%' || :searchQuery || '%' ORDER BY internetUsageAfterFirewall ASC, packageName LIMIT :limit OFFSET :offset")
+    suspend fun getPageLowestUsage(searchQuery: String, limit: Int, offset: Int): List<AppListModel>
+
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information WHERE internetUsageAfterFirewall = 0 AND appName LIKE '%' || :searchQuery || '%' ORDER BY packageName LIMIT :limit OFFSET :offset")
+    suspend fun getPageZeroUsage(searchQuery: String, limit: Int, offset: Int): List<AppListModel>
+
+    @Query("SELECT COUNT(*) FROM app_information WHERE appName LIKE '%' || :searchQuery || '%'")
+    suspend fun getTotalCount(searchQuery: String): Int
+
+    @Query("SELECT COUNT(*) FROM app_information WHERE internetUsageAfterFirewall = 0 AND appName LIKE '%' || :searchQuery || '%'")
+    suspend fun getZeroUsageCount(searchQuery: String): Int
 
     @Query(" SELECT totalInternetUsage FROM app_information where packageName =:packageName ")
     fun getTotalInternetUsage(packageName: String): Flow<Long>

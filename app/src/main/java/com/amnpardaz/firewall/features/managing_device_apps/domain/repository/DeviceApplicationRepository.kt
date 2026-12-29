@@ -11,6 +11,12 @@ interface DeviceApplicationRepository {
     suspend fun getAllHighestUsageAfterFirewall(): Flow<List<AppInformationModel>>
     suspend fun getAllLowestUsageAfterFirewall(): Flow<List<AppInformationModel>>
     suspend fun getAllZeroUsageAfterFirewall(): Flow<List<AppInformationModel>>
+    suspend fun getPageAll(searchQuery: String, limit: Int, offset: Int): List<AppInformationModel>
+    suspend fun getPageHighestUsage(searchQuery: String, limit: Int, offset: Int): List<AppInformationModel>
+    suspend fun getPageLowestUsage(searchQuery: String, limit: Int, offset: Int): List<AppInformationModel>
+    suspend fun getPageZeroUsage(searchQuery: String, limit: Int, offset: Int): List<AppInformationModel>
+    suspend fun getTotalCount(searchQuery: String): Int
+    suspend fun getZeroUsageCount(searchQuery: String): Int
     suspend fun getTotalInternetUsage(packageName: String): Flow<Long>
     suspend fun getInternetUsageAfterFirewall(packageName: String): Flow<Long>
     suspend fun insert(appInformation: AppInformationModel): Long
