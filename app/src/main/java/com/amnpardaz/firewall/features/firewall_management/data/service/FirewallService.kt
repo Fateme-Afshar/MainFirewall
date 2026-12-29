@@ -567,10 +567,22 @@ class FirewallVpnService : ServiceSinkhole() {
 
     // One-time PackageManager resolutions, cached for the lifetime of
     // this service instance; only reached on uid-map misses.
+    // (PackageManager.getApplicationUid(String) is absent from the
+    // SDK 36 stubs, so the uid comes from ApplicationInfo instead.)
+    @Suppress("DEPRECATION")
     private fun resolveUidByPackage(packageName: String): Int =
         uidByPackage.computeIfAbsent(packageName) { name ->
             try {
-                packageManager.getApplicationUid(name)
+                val applicationInfo =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        packageManager.getApplicationInfo(
+                            name,
+                            PackageManager.ApplicationInfoFlags.of(0)
+                        )
+                    } else {
+                        packageManager.getApplicationInfo(name, 0)
+                    }
+                applicationInfo.uid
             } catch (_: Exception) {
                 -1
             }
