@@ -627,31 +627,36 @@ class FirewallVpnService : ServiceSinkhole() {
 
         val tun = builder.establish() ?: return
 
-        vpnInterface = tun
-        resetTrafficStatistics()
         synchronized(jniLock) {
-            trafficBaseline = if (jniContext != 0L) jni_get_traffic(jniContext) else 0
-        }
-        startMaintenanceLoop()
+            if (jniContext == 0L) {
+                tun.close()
+                return
+            }
+            val context = jniContext
+            vpnInterface = tun
+            resetTrafficStatistics()
+            trafficBaseline = jni_get_traffic(context)
+            startMaintenanceLoop()
 
-        prepareUidIPFilters()
+            prepareUidIPFilters()
 
-        Log.i(TAG, "Starting tunnel thread context=$jniContext")
-        jni_start(jniContext, Log.WARN)
+            Log.i(TAG, "Starting tunnel thread context=$context")
+            jni_start(context, Log.WARN)
 
-        val thread = Thread {
-            Log.i(TAG, "Running tunnel context=$jniContext")
-            jni_run(jniContext, tun.fd, false, 3)
-            Log.i(TAG, "Tunnel exited")
-            synchronized(tunnelStateLock) {
-                if (tunnelThread === Thread.currentThread()) {
-                    tunnelThread = null
+            val thread = Thread {
+                Log.i(TAG, "Running tunnel context=$context")
+                jni_run(context, tun.fd, false, 3)
+                Log.i(TAG, "Tunnel exited")
+                synchronized(tunnelStateLock) {
+                    if (tunnelThread === Thread.currentThread()) {
+                        tunnelThread = null
+                    }
                 }
             }
-        }
-        synchronized(tunnelStateLock) {
-            tunnelThread = thread
-            thread.start()
+            synchronized(tunnelStateLock) {
+                tunnelThread = thread
+                thread.start()
+            }
         }
 
         Log.d(TAG, "VPN started")
@@ -669,7 +674,11 @@ class FirewallVpnService : ServiceSinkhole() {
 
         Log.i(TAG, "Stopping tunnel thread")
 
-        jni_stop(jniContext)
+        synchronized(jniLock) {
+            if (jniContext != 0L) {
+                jni_stop(jniContext)
+            }
+        }
 
         var interrupted = false
         while (thread.isAlive) {
@@ -683,7 +692,11 @@ class FirewallVpnService : ServiceSinkhole() {
             Thread.currentThread().interrupt()
         }
 
-        jni_clear(jniContext)
+        synchronized(jniLock) {
+            if (jniContext != 0L) {
+                jni_clear(jniContext)
+            }
+        }
 
         Log.i(TAG, "Stopped tunnel thread")
     }

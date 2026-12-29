@@ -142,6 +142,8 @@ JNIEXPORT void JNICALL
 Java_eu_faircode_netguard_ServiceSinkhole_jni_1start(
         JNIEnv *env, jobject instance, jlong context, jint loglevel_) {
     struct context *ctx = (struct context *) context;
+    if (ctx == NULL)
+        return;
 
     loglevel = loglevel_;
     max_tun_msg = 0;
@@ -179,6 +181,8 @@ JNIEXPORT void JNICALL
 Java_eu_faircode_netguard_ServiceSinkhole_jni_1stop(
         JNIEnv *env, jobject instance, jlong context) {
     struct context *ctx = (struct context *) context;
+    if (ctx == NULL)
+        return;
     ctx->stopping = 1;
 
     log_android(ANDROID_LOG_WARN, "Write pipe wakeup");
@@ -190,6 +194,8 @@ JNIEXPORT void JNICALL
 Java_eu_faircode_netguard_ServiceSinkhole_jni_1clear(
         JNIEnv *env, jobject instance, jlong context) {
     struct context *ctx = (struct context *) context;
+    if (ctx == NULL)
+        return;
     clear(ctx);
 }
 
