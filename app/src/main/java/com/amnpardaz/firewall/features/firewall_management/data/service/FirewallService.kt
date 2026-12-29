@@ -9,17 +9,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
 import androidx.core.net.ConnectivityManagerCompat
 import androidx.core.app.NotificationManagerCompat
 import com.amnpardaz.firewall.R
-import com.amnpardaz.firewall.core.data.observers.IpListObserver
 import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
@@ -27,13 +28,14 @@ import com.amnpardaz.firewall.features.firewall_management.domain.usecases.Updat
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.GetAllApplicationInformationListUseCase
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.UpdateDeviceApplicationUseCase
-import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.formatBytes
+import com.amnpardaz.firewall.core.data.extiontions.formatBytes
 import dagger.hilt.android.AndroidEntryPoint
 import eu.faircode.netguard.Allowed
 import eu.faircode.netguard.Packet
 import eu.faircode.netguard.ServiceSinkhole
 import eu.faircode.netguard.Usage
 import eu.faircode.netguard.Util
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,12 +44,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
-import kotlin.time.Duration.Companion.milliseconds
 
 @SuppressLint("VpnServicePolicy")
 @AndroidEntryPoint
@@ -64,6 +66,15 @@ class FirewallVpnService : ServiceSinkhole() {
         private const val CHANNEL_ID = "firewall_channel"
         private const val NOTIFICATION_ID = 1
         private const val TAG = "Firewall"
+        private const val BLOCK_ALL_IP = "0.0.0.0"
+        private const val FILTER_TTL_MS = 604_800_000L // 7 days, NetGard default
+        private const val ACTIVE_POLL_MS = 5_000L
+        private const val IDLE_POLL_MS = 30_000L
+        private const val IDLE_POLLS_BEFORE_BACKOFF = 2
+        private const val NETWORK_STATE_MAX_AGE_MS = 30_000L
+        // ICMP(1), TCP(6), UDP(17), ICMPv6(58); IPKey normalizes dport to 0
+        // for the ICMP protocols.
+        private val FILTER_PROTOCOLS = intArrayOf(1, 6, 17, 58)
     }
 
     private val serviceScope =
@@ -80,18 +91,90 @@ class FirewallVpnService : ServiceSinkhole() {
     private var trafficBaseline: Long = 0
     private var vpnInterface: ParcelFileDescriptor? = null
 
+    @Volatile
     private var tunnelThread: Thread? = null
-    private var usageJob: Job? = null
-    private var notificationJob: Job? = null
+
+    // Guards tunnelThread transitions (start/stop/thread-exit).
+    private val tunnelStateLock = Any()
+
+    // Single periodic maintenance job (traffic poll + usage flush +
+    // notification), replacing the former separate 5s usage and
+    // notification loops with their own timers.
+    private var maintenanceJob: Job? = null
+
+    private val connectivityManager: ConnectivityManager by lazy {
+        getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+    }
+
+    // Event-driven network state refresh, NetGard listenNetworkChanges
+    // style: the active-network snapshot costs several binder IPCs, so it
+    // is re-read only when the default network changes (plus a timed
+    // safety refresh, see currentNetworkState).
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            freshNetworkState()
+        }
+
+        override fun onCapabilitiesChanged(
+            network: Network,
+            capabilities: NetworkCapabilities
+        ) {
+            freshNetworkState()
+        }
+
+        override fun onLost(network: Network) {
+            freshNetworkState()
+        }
+    }
+
+    @Volatile
+    private var cachedNetworkState: NetworkState? = null
+
+    @Volatile
+    private var networkStateRefreshedAtMs = 0L
+
+    @Volatile
+    private var blockAllDestinations = false
+
+    // Blocked Settings IPs parsed to addresses once, when the list
+    // changes, instead of on every filter rebuild. The "0.0.0.0" wildcard
+    // is excluded here; it is handled via blockAllDestinations.
+    @Volatile
+    private var parsedBlockedIps: Map<String, InetAddress> = emptyMap()
+
+    @Volatile
+    private var lastAppsFingerprint: Long? = null
+
+    @Volatile
+    private var lastNotificationText: String? = null
+
+    @Volatile
+    private var notificationChannelCreated = false
+
+    // uid -> package names; PackageManager lookups are binder IPCs and the
+    // mapping cannot change while this service instance lives, so cache
+    // both hits and misses (empty list).
+    private val packagesByUid = ConcurrentHashMap<Int, List<String>>()
+
+    // Created once and reused by every notification instead of building a
+    // new PendingIntent on every notification update.
+    private val stopPendingIntent: PendingIntent by lazy {
+        val stopIntent = Intent(this, FirewallVpnService::class.java).apply {
+            action = ACTION_STOP_VPN
+        }
+        PendingIntent.getService(
+            this,
+            0,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
 
     @Volatile
     private var blockedIps: Set<String> = emptySet()
 
     @Inject
     lateinit var firewallTrafficObserver: FirewallTrafficObserver
-
-    @Inject
-    lateinit var ipListObserver: IpListObserver
 
     @Inject
     lateinit var ipListUseCase: GetIpListUseCase
@@ -107,10 +190,6 @@ class FirewallVpnService : ServiceSinkhole() {
 
     @Inject
     lateinit var getAllApplicationInformationListUseCase: GetAllApplicationInformationListUseCase
-
-    @Volatile
-    private var appNetworkSettings =
-        emptyMap<String, AppInformationModel>()
 
     // NetGard ServiceSinkhole mapUidAllowed/mapUidKnown are keyed by uid;
     // packet owner is also resolved by uid (getConnectionOwnerUid).
@@ -129,10 +208,17 @@ class FirewallVpnService : ServiceSinkhole() {
     override fun onCreate() {
         super.onCreate()
         createJniContext()
+        registerNetworkStateCallback()
         startNotification()
         serviceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
-                blockedIps = ipList.toSet()
+                val newBlockedIps = ipList.toSet()
+                if (newBlockedIps == blockedIps) {
+                    return@collect
+                }
+                blockedIps = newBlockedIps
+                blockAllDestinations = newBlockedIps.contains(BLOCK_ALL_IP)
+                parsedBlockedIps = parseBlockedIps(newBlockedIps)
                 // NetGard keeps the tunnel running and only rebuilds the
                 // in-memory filters; the native sessions are rechecked
                 // against isAddressAllowed, so the TUN is not re-established.
@@ -142,7 +228,16 @@ class FirewallVpnService : ServiceSinkhole() {
 
         serviceScope.launch {
             getAllApplicationInformationListUseCase.getAllApps().collect { appList ->
-                appNetworkSettings = appList.associateBy { item -> item.packageName }
+                // Room re-emits the whole list on every row change,
+                // including the usage counters flushed by this service.
+                // Rebuild the rule maps (and the per-uid IP filters, whose
+                // keys are the uids) only when a rule-relevant field
+                // actually changed.
+                val fingerprint = appsFingerprint(appList)
+                if (fingerprint == lastAppsFingerprint) {
+                    return@collect
+                }
+                lastAppsFingerprint = fingerprint
                 appSettingsByUid = appList.associateBy { item -> item.uid }
                 prepareUidIPFilters()
             }
@@ -150,22 +245,31 @@ class FirewallVpnService : ServiceSinkhole() {
 
         serviceScope.launch {
             lastFirewallConnectionStateUseCase.isFirewallConnected().collect { isConnected ->
-                if (isConnected) {
-                    startNotification()
-                    startVpn()
-                } else {
-                    stopVpn()
-                    stopNotification()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                try {
+                    if (isConnected) {
+                        startNotification()
+                        startVpn()
+                    } else {
+                        stopVpn()
+                        stopNotification()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A failed start/stop (e.g. Builder.establish) must not
+                    // kill this collector: the firewall would stop reacting
+                    // to connection-state changes until the service restarts.
+                    Log.e(TAG, "Failed to apply firewall connection state=$isConnected", e)
                 }
             }
         }
     }
 
     // NetGard ServiceSinkhole.getAllowedRules state (Util.isWifiActive /
-    // isMeteredNetwork / isRoaming), read fresh for every packet like the
-    // previous Main getCurrentNetworkType() call in the packet loop.
+    // isMeteredNetwork / isRoaming). Packet decisions read the cached
+    // snapshot refreshed by networkCallback (see currentNetworkState).
     private data class NetworkState(
         val wifi: Boolean,
         val metered: Boolean,
@@ -173,50 +277,99 @@ class FirewallVpnService : ServiceSinkhole() {
         val connected: Boolean
     )
 
+    // Fresh snapshot of the active network in a single pass (one
+    // activeNetwork + capabilities lookup, instead of repeating them in
+    // isWifiActive/isMeteredNetwork/isRoaming for every decision).
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
+    @Suppress("DEPRECATION")
     private fun getNetworkState(): NetworkState {
-        val connectivityManager =
-            getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivityManager.activeNetwork
+            ?: return NetworkState(
+                wifi = false,
+                metered = false,
+                roaming = false,
+                connected = false
+            )
 
-        val connected = connectivityManager.activeNetwork != null
-        val wifi = connected && isWifiActive(connectivityManager)
+        val capabilities = connectivityManager.getNetworkCapabilities(network)
+        val wifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ?: false
 
-        var metered = connected && isMeteredNetwork(connectivityManager)
         // NetGard getAllowedRules: if (wifi && !use_metered) metered = false;
         // Main has no use_metered preference, so that branch always applies.
-        if (wifi) {
-            metered = false
-        }
+        val metered = !wifi && isMeteredNetwork()
 
-        val roaming = connected && isRoaming(connectivityManager)
+        val roaming = connectivityManager.activeNetworkInfo?.isRoaming ?: false
 
         return NetworkState(
             wifi = wifi,
             metered = metered,
             roaming = roaming,
-            connected = connected
+            connected = true
         )
     }
 
-    // NetGard Util.isWifiActive (active network is Wi-Fi)
-    @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
-    private fun isWifiActive(connectivityManager: ConnectivityManager): Boolean {
-        val network = connectivityManager.activeNetwork ?: return false
-        val capabilities =
-            connectivityManager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-    }
-
     // NetGard Util.isMeteredNetwork
-    private fun isMeteredNetwork(connectivityManager: ConnectivityManager): Boolean {
+    private fun isMeteredNetwork(): Boolean {
         return ConnectivityManagerCompat.isActiveNetworkMetered(connectivityManager)
     }
 
-    // NetGard Util.isRoaming
-    @Suppress("DEPRECATION")
-    private fun isRoaming(connectivityManager: ConnectivityManager): Boolean {
-        val networkInfo = connectivityManager.activeNetworkInfo
-        return networkInfo != null && networkInfo.isRoaming
+    // Decisions used to pay several ConnectivityManager binder IPCs each
+    // (new sessions plus the native periodic rechecks). The state only
+    // changes on network events, so NetGard-style callback refresh plus a
+    // timed safety net replaces the per-decision reads.
+    private fun currentNetworkState(): NetworkState {
+        val cached = cachedNetworkState
+        val now = SystemClock.elapsedRealtime()
+        return if (cached != null &&
+            now - networkStateRefreshedAtMs < NETWORK_STATE_MAX_AGE_MS
+        ) {
+            cached
+        } else {
+            freshNetworkState()
+        }
+    }
+
+    private fun freshNetworkState(): NetworkState {
+        val state = getNetworkState()
+        cachedNetworkState = state
+        networkStateRefreshedAtMs = SystemClock.elapsedRealtime()
+        return state
+    }
+
+    private fun registerNetworkStateCallback() {
+        try {
+            freshNetworkState()
+            connectivityManager.registerDefaultNetworkCallback(networkCallback)
+        } catch (e: Exception) {
+            // Timed refresh in currentNetworkState still applies.
+            Log.w(TAG, "Network callback unavailable; timed refresh fallback", e)
+        }
+    }
+
+    private fun unregisterNetworkStateCallback() {
+        try {
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+            // Never registered (registration failed) -- nothing to undo.
+        }
+    }
+
+    // Order-independent fingerprint of the fields that affect firewall
+    // decisions (uid/package and the three network switches). Usage
+    // counters are excluded on purpose: Room re-emits the app list whenever
+    // this service flushes usage, and rebuilding the rule maps and IP
+    // filters for those emissions was pure waste.
+    private fun appsFingerprint(apps: List<AppInformationModel>): Long {
+        var hash = apps.size.toLong()
+        for (app in apps) {
+            var h = app.uid.toLong()
+            h = h * 31 + app.packageName.hashCode()
+            h = h * 31 + if (app.wifiAllowed) 1 else 0
+            h = h * 31 + if (app.mobileDataAllowed) 1 else 0
+            h = h * 31 + if (app.roamingBlocked) 1 else 0
+            hash += h
+        }
+        return hash
     }
 
     // NetGard ServiceSinkhole.getAllowedRules, per-app form:
@@ -254,38 +407,44 @@ class FirewallVpnService : ServiceSinkhole() {
     // under dport 0 for TCP (6), UDP (17) and ICMP (1/58; IPKey normalizes
     // their dport to 0) -- and isAddressAllowed falls back to that entry
     // after the exact NetGard key lookup.
+    // Parses the Settings IP list once per change. Invalid entries are
+    // dropped with a warning instead of being silently skipped on every
+    // filter rebuild. The "0.0.0.0" wildcard is not a literal destination
+    // (see blockAllDestinations) and is excluded here.
+    private fun parseBlockedIps(ips: Set<String>): Map<String, InetAddress> {
+        val parsed = HashMap<String, InetAddress>(ips.size)
+        for (ip in ips) {
+            if (ip == BLOCK_ALL_IP) {
+                continue
+            }
+            try {
+                parsed[ip] = InetAddress.getByName(ip)
+            } catch (e: Exception) {
+                Log.w(TAG, "Ignoring invalid blocked IP: $ip", e)
+            }
+        }
+        return parsed
+    }
+
     private fun prepareUidIPFilters() {
-        if (blockedIps.isEmpty() || appSettingsByUid.isEmpty()) {
+        val addresses = parsedBlockedIps.values
+        val uids = appSettingsByUid.keys
+        if (addresses.isEmpty() || uids.isEmpty()) {
             mapUidIPFilters = emptyMap()
             return
         }
 
         val newFilters = mutableMapOf<IPKey, MutableMap<InetAddress, IPRule>>()
         val time = System.currentTimeMillis()
-        // NetGard prepareUidIPFilters default when ttl is null:
-        //   long ttl = 7 * 24 * 3600 * 1000L
-        val ttl = 7 * 24 * 3600 * 1000L
 
-        for (ip in blockedIps) {
-            val inetAddress = try {
-                InetAddress.getByName(ip)
-            } catch (_: Exception) {
-                continue
-            }
-            val version = if (inetAddress is Inet4Address) 4 else 6
+        for (address in addresses) {
+            val version = if (address is Inet4Address) 4 else 6
 
-            for (uid in appSettingsByUid.keys) {
-                for (protocol in listOf(1, 6, 17, 58)) {
+            for (uid in uids) {
+                for (protocol in FILTER_PROTOCOLS) {
                     val key = IPKey(version, protocol, 0, uid)
-                    val filtersForKey = newFilters.getOrPut(key) { mutableMapOf() }
-
-                    val existing = filtersForKey[inetAddress]
-                    if (existing == null || !existing.isBlocked()) {
-                        filtersForKey[inetAddress] =
-                            IPRule(key, "$ip/$inetAddress", true, time, ttl)
-                    } else {
-                        existing.updateExpires(time, ttl)
-                    }
+                    newFilters.getOrPut(key) { mutableMapOf() }[address] =
+                        IPRule(key, address.toString(), true, time, FILTER_TTL_MS)
                 }
             }
         }
@@ -313,7 +472,6 @@ class FirewallVpnService : ServiceSinkhole() {
             allowedCount.incrementAndGet()
         } else {
             blockedCount.incrementAndGet()
-            Log.d(TAG, "BLOCKED IP: ${packet.daddr}")
         }
 
         return if (allowed) Allowed() else null
@@ -329,9 +487,15 @@ class FirewallVpnService : ServiceSinkhole() {
             return
         }
 
-        getApplicationPackages(usage.Uid).forEach { packageName ->
+        // getPackagesForUid is a binder IPC per closed session; the
+        // uid -> packages mapping does not change while this service
+        // lives, so cache it, including unknown-uid misses.
+        val packages = packagesByUid.computeIfAbsent(usage.Uid) { uid ->
+            getApplicationPackages(uid)
+        }
+        packages.forEach { packageName ->
             pendingUsage
-                .getOrPut(packageName) { AtomicLong(0) }
+                .computeIfAbsent(packageName) { AtomicLong(0) }
                 .addAndGet(bytes)
         }
     }
@@ -369,7 +533,7 @@ class FirewallVpnService : ServiceSinkhole() {
         // 0.0.0.0/0 is the usual notation for every IPv4 destination.
         // This deviates from NetGard, whose access rules are literal
         // per-uid addresses with no wildcard (README-fa section 3).
-        if (blockedIps.contains("0.0.0.0")) {
+        if (blockAllDestinations) {
             return false
         }
 
@@ -381,13 +545,16 @@ class FirewallVpnService : ServiceSinkhole() {
         }
 
         if (destinationAddress != null) {
-            val exactKey = IPKey(version, protocol, dport, uid)
-            val anyPortKey = IPKey(version, protocol, 0, uid)
-            for (key in listOf(exactKey, anyPortKey)) {
-                val ipRule = mapUidIPFilters[key]?.get(destinationAddress)
-                if (ipRule != null && !ipRule.isExpired()) {
-                    return !ipRule.isBlocked()
+            val filters = mapUidIPFilters
+            val ipRule = filters[IPKey(version, protocol, dport, uid)]
+                ?.get(destinationAddress)
+                ?: if (dport != 0) {
+                    filters[IPKey(version, protocol, 0, uid)]?.get(destinationAddress)
+                } else {
+                    null
                 }
+            if (ipRule != null && !ipRule.isExpired()) {
+                return !ipRule.isBlocked()
             }
         }
 
@@ -396,7 +563,7 @@ class FirewallVpnService : ServiceSinkhole() {
             return false
         }
 
-        return isAppAllowedOnCurrentNetwork(app, getNetworkState())
+        return isAppAllowedOnCurrentNetwork(app, currentNetworkState())
     }
 
     // NetGard ServiceSinkhole.IPKey (private class there)
@@ -487,9 +654,7 @@ class FirewallVpnService : ServiceSinkhole() {
             .addRoute("2000::", 3)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val connectivityManager =
-                getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-            builder.setMetered(isMeteredNetwork(connectivityManager))
+            builder.setMetered(isMeteredNetwork())
         }
 
         for (dns in getDnsServers()) {
@@ -510,9 +675,10 @@ class FirewallVpnService : ServiceSinkhole() {
 
         vpnInterface = tun
         resetTrafficStatistics()
-        trafficBaseline = if (jniContext != 0L) jni_get_traffic(jniContext) else 0
-        startUsageUpdater()
-        startNotificationUpdates()
+        synchronized(jniLock) {
+            trafficBaseline = if (jniContext != 0L) jni_get_traffic(jniContext) else 0
+        }
+        startMaintenanceLoop()
 
         // NetGard startNative with filter on: prepare rules, then start
         prepareUidIPFilters()
@@ -520,38 +686,57 @@ class FirewallVpnService : ServiceSinkhole() {
         Log.i(TAG, "Starting tunnel thread context=$jniContext")
         jni_start(jniContext, Log.WARN)
 
-        tunnelThread = Thread {
+        val thread = Thread {
             Log.i(TAG, "Running tunnel context=$jniContext")
             // fwd53=false: this app has no port forwarding (NetGard:
             // mapForward.containsKey(53)); rcode=3 is the NetGard default.
             jni_run(jniContext, tun.fd, false, 3)
             Log.i(TAG, "Tunnel exited")
-            tunnelThread = null
+            synchronized(tunnelStateLock) {
+                if (tunnelThread === Thread.currentThread()) {
+                    tunnelThread = null
+                }
+            }
         }
-        tunnelThread?.start()
+        synchronized(tunnelStateLock) {
+            tunnelThread = thread
+        }
+        thread.start()
 
         Log.d(TAG, "VPN started")
     }
 
     // NetGard ServiceSinkhole.stopNative
+    // The tunnel thread is claimed exactly once: concurrent stops (state
+    // collector, stop intent, onDestroy) must not both reach jni_clear
+    // for the same native context.
     private fun stopNativeTunnel() {
-        val thread = tunnelThread ?: return
+        val thread: Thread?
+        synchronized(tunnelStateLock) {
+            thread = tunnelThread
+            tunnelThread = null
+        }
+        if (thread == null) {
+            return
+        }
 
         Log.i(TAG, "Stopping tunnel thread")
 
         jni_stop(jniContext)
 
-        var joining: Thread? = thread
-        while (joining != null && joining.isAlive) {
+        var interrupted = false
+        while (thread.isAlive) {
             try {
-                Log.i(TAG, "Joining tunnel thread context=$jniContext")
-                joining.join()
-            } catch (e: InterruptedException) {
-                Log.i(TAG, "Joined tunnel interrupted")
+                thread.join()
+            } catch (_: InterruptedException) {
+                // jni_clear requires the thread gone; keep joining and
+                // restore the interrupt flag afterwards.
+                interrupted = true
             }
-            joining = tunnelThread
         }
-        tunnelThread = null
+        if (interrupted) {
+            Thread.currentThread().interrupt()
+        }
 
         jni_clear(jniContext)
 
@@ -592,29 +777,116 @@ class FirewallVpnService : ServiceSinkhole() {
         return listDns
     }
 
-    private fun startUsageUpdater(){
-        usageJob?.cancel()
-        usageJob = serviceScope.launch {
-            while (isActive){
-                // accountUsage reports per-session deltas; flush and reset
-                // so each delta is added to the database exactly once.
-                val snapshot = pendingUsage.entries.map { entry ->
-                    entry.key to entry.value.getAndSet(0)
-                }
+    // One periodic loop for everything that used to run on two separate
+    // 5-second timers (notification updates and usage flushing).
+    // While the counters/traffic keep changing it polls every
+    // ACTIVE_POLL_MS; once idle it backs off to IDLE_POLL_MS and posts no
+    // notification at all when nothing changed, so an idle device is
+    // woken far less often. Any failed iteration is logged and the loop
+    // continues: previously an exception (Room write, notification
+    // SecurityException after permission revocation, ...) silently killed
+    // the updater job for the rest of the service lifetime.
+    private fun startMaintenanceLoop() {
+        maintenanceJob?.cancel()
+        lastNotificationText = null
 
-                snapshot.forEach { (packageName, bytes) ->
+        maintenanceJob = serviceScope.launch {
+            var idlePolls = 0
 
-                    if (bytes > 0) {
-                        updateDeviceApplicationUseCase
-                            .updateInternetUsageAfterFirewall(
-                                packageName,
-                                bytes
-                            )
+            while (isActive) {
+                var changed = false
+
+                try {
+                    val traffic = pollLiveTraffic()
+                    firewallTrafficObserver.lastTrafficValueSate.value = traffic
+                    flushPendingUsage()
+
+                    val text = buildTrafficNotificationText(traffic)
+                    changed = text != lastNotificationText
+                    if (changed) {
+                        lastNotificationText = text
+                        postTrafficNotification(text)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Maintenance iteration failed", e)
                 }
 
-                delay(5000.milliseconds)
+                idlePolls = if (changed) 0 else idlePolls + 1
+                val pollDelayMs = if (idlePolls >= IDLE_POLLS_BEFORE_BACKOFF) {
+                    IDLE_POLL_MS
+                } else {
+                    ACTIVE_POLL_MS
+                }
+                delay(pollDelayMs)
             }
+        }
+    }
+
+    // accountUsage reports per-session deltas into pendingUsage; flush
+    // them to the database. Only the bytes actually written are subtracted
+    // (usage arriving mid-flush is kept for the next round), and a failed
+    // write leaves its delta queued instead of losing it.
+    private suspend fun flushPendingUsage() {
+        if (pendingUsage.isEmpty()) {
+            return
+        }
+
+        for ((packageName, counter) in pendingUsage) {
+            val bytes = counter.get()
+            if (bytes <= 0) {
+                continue
+            }
+            try {
+                updateDeviceApplicationUseCase.updateInternetUsageAfterFirewall(
+                    packageName,
+                    bytes
+                )
+                counter.addAndGet(-bytes)
+                if (counter.get() == 0L) {
+                    pendingUsage.remove(packageName, counter)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Usage flush failed for $packageName", e)
+            }
+        }
+    }
+
+    // Reads the native live traffic total (jni_get_traffic, netguard.c).
+    // jniLock serializes against destroyJniContext, which holds the same
+    // lock in the Java host, so the native context cannot be freed while
+    // a poll is reading its session counters.
+    private fun pollLiveTraffic(): Long {
+        synchronized(jniLock) {
+            val context = jniContext
+            if (context != 0L) {
+                val liveTraffic = jni_get_traffic(context) - trafficBaseline
+                totalBytes.set(liveTraffic.coerceAtLeast(0))
+            }
+        }
+        return totalBytes.get()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun postTrafficNotification(text: String) {
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_logo)
+            .setContentTitle("Firewall Active")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .addAction(android.R.drawable.ic_lock_lock, "Stop", stopPendingIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+        } catch (e: SecurityException) {
+            // POST_NOTIFICATIONS revoked while the service runs.
+            Log.w(TAG, "Notification update denied", e)
         }
     }
 
@@ -630,18 +902,12 @@ class FirewallVpnService : ServiceSinkhole() {
     // sessions plus the native periodic session rechecks), not wire
     // packets; Traffic is the live-polled forwarded TCP/UDP byte total
     // since this VPN start (jni_get_traffic, NetGard accounting units).
-    private fun getTrafficNotificationText(): String {
-
-        val analyzed = analyzedCount.get()
-        val allowed = allowedCount.get()
-        val blocked = blockedCount.get()
-        val bytes = totalBytes.get()
-
+    private fun buildTrafficNotificationText(bytes: Long): String {
         return """
-            Analyzed: $analyzed checks
-            Allowed: $allowed checks
-            Blocked: $blocked checks
-            Traffic: ${formatBytes(bytes)}
+            Analyzed: ${analyzedCount.get()} checks
+            Allowed: ${allowedCount.get()} checks
+            Blocked: ${blockedCount.get()} checks
+            Traffic: ${bytes.formatBytes()}
         """.trimIndent()
     }
 
@@ -658,64 +924,6 @@ class FirewallVpnService : ServiceSinkhole() {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private fun startNotificationUpdates() {
-
-        notificationJob?.cancel()
-
-        notificationJob = serviceScope.launch {
-
-            while (isActive) {
-                if (jniContext != 0L) {
-                    val liveTraffic = jni_get_traffic(jniContext) - trafficBaseline
-                    totalBytes.set(liveTraffic.coerceAtLeast(0))
-                }
-                firewallTrafficObserver.lastTrafficValueSate.value = totalBytes.get()
-
-                val notification = NotificationCompat.Builder(
-                    this@FirewallVpnService,
-                    CHANNEL_ID
-                )
-                    .setSmallIcon(R.drawable.ic_logo)
-                    .setContentTitle("Firewall Active")
-                    .setContentText(
-                        getTrafficNotificationText()
-                    )
-                    .setStyle(
-                        NotificationCompat.BigTextStyle()
-                            .bigText(
-                                getTrafficNotificationText()
-                            )
-                    ).addAction(android.R.drawable.ic_lock_lock, "Stop", stopServiceFromOutOfApp())
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .build()
-
-
-                NotificationManagerCompat.from(
-                    this@FirewallVpnService
-                ).notify(NOTIFICATION_ID, notification)
-
-                delay(5000.milliseconds)
-            }
-        }
-    }
-
-    fun stopServiceFromOutOfApp(): PendingIntent? {
-        val stopIntent = Intent(
-            this,
-            FirewallVpnService::class.java
-        ).apply {
-            action = ACTION_STOP_VPN
-        }
-
-        return PendingIntent.getService(
-            this,
-            0,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
 
     override fun onStartCommand(
         intent: Intent?,
@@ -724,15 +932,25 @@ class FirewallVpnService : ServiceSinkhole() {
     ): Int {
 
         if (intent?.action == ACTION_STOP_VPN) {
+            // Keep the main thread out of this: every step below can block
+            // (tunnel-thread join, database writes). The connection-state
+            // collector observes the persisted false and performs the same
+            // idempotent cleanup. serviceScope is cancelled in onDestroy,
+            // not here, so the state update cannot be cancelled mid-flight
+            // (previously the launch raced this cancel and the persisted
+            // "connected" flag could survive the stop).
             serviceScope.launch {
-                updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
+                try {
+                    updateLastFirewallConnectionStateUseCase
+                        .updateLastFirewallConnectionState(false)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to persist stopped state", e)
+                }
+                stopVpn()
+                stopNotification()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
             }
-
-            stopVpn()
-            stopNotification()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            serviceScope.cancel()
             return START_NOT_STICKY
         }
 
@@ -751,18 +969,24 @@ class FirewallVpnService : ServiceSinkhole() {
 
         Log.d(TAG, "Stopping VPN...")
 
-        notificationJob?.cancel()
-        notificationJob = null
-
-        usageJob?.cancel()
-        usageJob = null
+        maintenanceJob?.cancel()
+        maintenanceJob = null
 
         stopNativeTunnel()
+
+        // The tunnel thread is joined, so no new accountUsage deltas can
+        // arrive; flush what remains instead of losing it on stop.
+        try {
+            runBlocking(Dispatchers.IO) {
+                flushPendingUsage()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Final usage flush failed", e)
+        }
 
         vpnInterface?.let { vpn ->
             try {
                 vpn.close()
-                Log.d(TAG, "VPN interface closed: ${vpn.fileDescriptor.valid()}")
             } catch (e: Exception) {
                 Log.e(TAG, "Error closing VPN interface", e)
             }
@@ -770,7 +994,12 @@ class FirewallVpnService : ServiceSinkhole() {
 
         vpnInterface = null
 
-        blockedIps = emptySet()
+        // blockedIps / parsedBlockedIps / blockAllDestinations
+        // intentionally survive a tunnel stop/start within this service
+        // instance: they mirror the persisted Settings list, whose
+        // collector stays active until onDestroy and does not re-emit an
+        // unchanged value on restart. Only the derived filter map (unused
+        // while the engine is stopped) is dropped.
         mapUidIPFilters = emptyMap()
     }
 
@@ -783,6 +1012,7 @@ class FirewallVpnService : ServiceSinkhole() {
 
     override fun onDestroy() {
 
+        unregisterNetworkStateCallback()
         stopVpn()
         destroyJniContext()
         stopNotification()
@@ -792,7 +1022,8 @@ class FirewallVpnService : ServiceSinkhole() {
 
     private fun startNotification() {
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !notificationChannelCreated) {
+            notificationChannelCreated = true
 
             val channel = NotificationChannel(
                 CHANNEL_ID,
@@ -808,7 +1039,7 @@ class FirewallVpnService : ServiceSinkhole() {
             .setContentTitle("Firewall Active")
             .setContentText("Firewall service is running")
             .setSmallIcon(R.drawable.ic_logo)
-            .addAction(android.R.drawable.ic_lock_lock, "Stop", stopServiceFromOutOfApp())
+            .addAction(android.R.drawable.ic_lock_lock, "Stop", stopPendingIntent)
             .setOngoing(true)
             .build()
 

@@ -147,9 +147,9 @@ public class ServiceSinkhole extends VpnService {
         InetSocketAddress local = new InetSocketAddress(saddr, sport);
         InetSocketAddress remote = new InetSocketAddress(daddr, dport);
 
-        Log.i(TAG, "Get uid local=" + local + " remote=" + remote);
         int uid = cm.getConnectionOwnerUid(protocol, local, remote);
-        Log.i(TAG, "Get uid=" + uid);
+        // Debug level: getUidQ runs for every new TCP/UDP session.
+        Log.d(TAG, "Get uid local=" + local + " remote=" + remote + " uid=" + uid);
         return uid;
     }
 }

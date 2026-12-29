@@ -58,7 +58,6 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
-import java.util.Locale
 
 @SuppressLint("ViewModelConstructorInComposable")
 @Composable
@@ -441,20 +440,6 @@ fun NetworkSwitch(
     }
 }
 
-fun formatBytes(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-
-    val units = listOf("KB", "MB", "GB", "TB")
-    var size = bytes.toDouble() / 1024
-    var index = 0
-
-    while (size >= 1024 && index < units.lastIndex) {
-        size /= 1024
-        index++
-    }
-
-    return String.format(Locale.US, "%.2f %s", size, units[index])
-}
 
 fun Drawable.toComposeBitmap(): ImageBitmap {
     return this.toBitmap().asImageBitmap()
