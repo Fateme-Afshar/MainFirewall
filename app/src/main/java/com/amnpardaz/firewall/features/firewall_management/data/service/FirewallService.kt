@@ -140,9 +140,13 @@ class FirewallVpnService : ServiceSinkhole() {
     @Volatile
     private var blockAllDestinations = false
 
-    // Global network-type override (fixingBugs GetNetworkTypeUseCase):
-    // both = follow the physical network; wifi/mobileData force that
-    // network's per-app switch; none blocks every known app.
+    // Global network-type gate (fixingBugs GetNetworkTypeUseCase, written
+    // by the app-list header switches): both = no global restriction;
+    // wifi = Wi-Fi enabled for all apps (mobile gated off); mobileData =
+    // mobile enabled for all (Wi-Fi gated off); none = all gated off.
+    // The header also mirrors these switches into every app's database
+    // flags; the gate ANDs with the per-app switch in the decision below
+    // so a restrictive global choice always wins while it is set.
     @Volatile
     private var globalNetworkType: NetworkType = NetworkType.both
 
@@ -426,13 +430,20 @@ class FirewallVpnService : ServiceSinkhole() {
             return false
         }
 
-        return when (globalNetworkType) {
-            NetworkType.wifi -> app.wifiAllowed
-            NetworkType.mobileData -> app.mobileDataAllowed
+        val perAppAllowed =
+            if (state.metered) app.mobileDataAllowed else app.wifiAllowed
+
+        // Global gate from the app-list header switches (see the
+        // globalNetworkType field): it only ever restricts further, it
+        // never overrides a per-app block into an allow.
+        val globalGateAllows = when (globalNetworkType) {
+            NetworkType.both -> true
+            NetworkType.wifi -> !state.metered
+            NetworkType.mobileData -> state.metered
             NetworkType.none -> false
-            NetworkType.both ->
-                if (state.metered) app.mobileDataAllowed else app.wifiAllowed
         }
+
+        return perAppAllowed && globalGateAllows
     }
     // NetGard ServiceSinkhole.prepareUidIPFilters(String dname) with
     // dname == null (full load; the partial DNS-update path has no
