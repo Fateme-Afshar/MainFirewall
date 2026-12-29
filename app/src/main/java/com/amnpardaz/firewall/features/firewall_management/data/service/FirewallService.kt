@@ -199,27 +199,39 @@ class FirewallVpnService : ServiceSinkhole() {
         startNotification()
         serviceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
-                val newBlockedIps = ipList.toSet()
-                if (newBlockedIps == blockedIps) {
-                    return@collect
+                try {
+                    val newBlockedIps = ipList.toSet()
+                    if (newBlockedIps == blockedIps) {
+                        return@collect
+                    }
+                    blockedIps = newBlockedIps
+                    blockAllDestinations = newBlockedIps.contains(BLOCK_ALL_IP)
+                    parsedBlockedIps = parseBlockedIps(newBlockedIps)
+                    prepareUidIPFilters()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to apply blocked IP list", e)
                 }
-                blockedIps = newBlockedIps
-                blockAllDestinations = newBlockedIps.contains(BLOCK_ALL_IP)
-                parsedBlockedIps = parseBlockedIps(newBlockedIps)
-                prepareUidIPFilters()
             }
         }
 
         serviceScope.launch {
             getAllApplicationInformationListUseCase.getAllApps().collect { appList ->
-                val fingerprint = appsFingerprint(appList)
-                if (fingerprint == lastAppsFingerprint) {
-                    return@collect
+                try {
+                    val fingerprint = appsFingerprint(appList)
+                    if (fingerprint == lastAppsFingerprint) {
+                        return@collect
+                    }
+                    lastAppsFingerprint = fingerprint
+                    appSettingsByUid = appList.associateBy { item -> item.uid }
+                    appSettingsByPackage = appList.associateBy { item -> item.packageName }
+                    prepareUidIPFilters()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to apply app list", e)
                 }
-                lastAppsFingerprint = fingerprint
-                appSettingsByUid = appList.associateBy { item -> item.uid }
-                appSettingsByPackage = appList.associateBy { item -> item.packageName }
-                prepareUidIPFilters()
             }
         }
 
@@ -288,10 +300,19 @@ class FirewallVpnService : ServiceSinkhole() {
     }
 
     private fun freshNetworkState(): NetworkState {
-        val state = getNetworkState()
-        cachedNetworkState = state
-        networkStateRefreshedAtMs = SystemClock.elapsedRealtime()
-        return state
+        return try {
+            val state = getNetworkState()
+            cachedNetworkState = state
+            networkStateRefreshedAtMs = SystemClock.elapsedRealtime()
+            state
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to refresh network state", e)
+            cachedNetworkState ?: NetworkState(
+                wifi = false,
+                metered = false,
+                connected = false
+            )
+        }
     }
 
     private fun registerNetworkStateCallback() {
@@ -386,9 +407,14 @@ class FirewallVpnService : ServiceSinkhole() {
     override fun isAddressAllowed(packet: Packet): Allowed? {
         analyzedCount.incrementAndGet()
 
-        val allowed = checkPacketAllowed(
-            packet.version, packet.protocol, packet.dport, packet.daddr, packet.uid
-        )
+        val allowed = try {
+            checkPacketAllowed(
+                packet.version, packet.protocol, packet.dport, packet.daddr, packet.uid
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to evaluate packet", e)
+            false
+        }
         packet.allowed = allowed
 
         if (allowed) {
@@ -401,25 +427,35 @@ class FirewallVpnService : ServiceSinkhole() {
     }
 
     override fun accountUsage(usage: Usage) {
-        val bytes = usage.Sent + usage.Received
-        if (bytes <= 0 || usage.Uid <= 0) {
-            return
-        }
+        try {
+            val bytes = usage.Sent + usage.Received
+            if (bytes <= 0 || usage.Uid <= 0) {
+                return
+            }
 
-        val packages = packagesByUid.computeIfAbsent(usage.Uid) { uid ->
-            getApplicationPackages(uid)
-        }
-        packages.forEach { packageName ->
-            pendingUsage
-                .computeIfAbsent(packageName) { AtomicLong(0) }
-                .addAndGet(bytes)
+            val packages = packagesByUid.computeIfAbsent(usage.Uid) { uid ->
+                getApplicationPackages(uid)
+            }
+            packages.forEach { packageName ->
+                pendingUsage
+                    .computeIfAbsent(packageName) { AtomicLong(0) }
+                    .addAndGet(bytes)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to account usage", e)
         }
     }
 
     override fun nativeExit(reason: String?) {
         Log.w(TAG, "Native exit reason=$reason")
         serviceScope.launch {
-            updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
+            try {
+                updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist native-exit state", e)
+            }
         }
     }
 
