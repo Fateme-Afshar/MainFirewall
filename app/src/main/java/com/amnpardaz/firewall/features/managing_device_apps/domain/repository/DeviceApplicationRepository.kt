@@ -18,6 +18,7 @@ interface DeviceApplicationRepository {
         totalInternetUsage: Long
     ): Int
     suspend fun updateMobileDataState(packageName: String,mobileDataAllowed: Boolean): Int
+    suspend fun updateRoamingState(packageName: String,roamingBlocked: Boolean): Int
     suspend fun deleteAppWithPackageName(packageName : String): Int
     suspend fun deleteAll(): Int
 }

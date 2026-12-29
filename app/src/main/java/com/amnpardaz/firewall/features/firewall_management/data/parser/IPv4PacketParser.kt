@@ -60,6 +60,7 @@ object IPv4PacketParser {
         }
 
         return PacketInfo(
+            version = version,
             sourceIp = readIp(12),
             destinationIp = readIp(16),
             protocol = protocol,

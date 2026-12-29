@@ -348,6 +348,11 @@ fun AppUsageItem(
                     label = "Mobile",
                     allowed = app.mobileDataAllowed
                 )
+
+                NetworkStatus(
+                    label = "Roaming",
+                    allowed = !app.roamingBlocked
+                )
             }
 
             Spacer(Modifier.width(8.dp))

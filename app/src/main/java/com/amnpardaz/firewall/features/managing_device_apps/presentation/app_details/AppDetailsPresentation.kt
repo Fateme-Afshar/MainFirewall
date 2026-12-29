@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
@@ -47,6 +48,7 @@ fun AppDetailsPresentation(
 ) {
     var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
     var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
+    var roamingBlocked by remember { mutableStateOf(app.roamingBlocked) }
 
     Column(
         modifier = Modifier
@@ -146,6 +148,26 @@ fun AppDetailsPresentation(
                         viewModel.updateMobileDataAllowed(app)
                     }
                 )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                // NetGard AdapterRule: cbRoaming enabled only if
+                // (!other_blocked || screen_other); Main has no screen_other,
+                // and !other_blocked == mobileDataAllowed here.
+                PermissionItem(
+                    icon = Icons.Default.Public,
+                    title = "Block When Roaming",
+                    description = "Block this app while roaming on mobile data",
+                    checked = roamingBlocked,
+                    enabled = mobileDataAllowed,
+                    onCheckedChange = { newValue ->
+                        roamingBlocked = newValue
+                        app.roamingBlocked = newValue
+                        viewModel.updateRoamingBlocked(app)
+                    }
+                )
             }
         }
 
@@ -211,7 +233,8 @@ private fun PermissionItem(
     title: String,
     description: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = Modifier
@@ -246,6 +269,7 @@ private fun PermissionItem(
 
         Switch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = onCheckedChange
         )
     }

@@ -141,6 +141,7 @@ object IPv6PacketParser {
         }
 
         return PacketInfo(
+            version = version,
             sourceIp = sourceIp,
             destinationIp = destinationIp,
             protocol = nextHeader,

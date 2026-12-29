@@ -19,5 +19,8 @@ data class AppInformationEntity(
 
     val mobileDataAllowed: Boolean,
 
-    val wifiAllowed: Boolean
+    val wifiAllowed: Boolean,
+
+    // NetGard Rule.roaming: true = block this app while roaming (metered only)
+    val roamingBlocked: Boolean
 )

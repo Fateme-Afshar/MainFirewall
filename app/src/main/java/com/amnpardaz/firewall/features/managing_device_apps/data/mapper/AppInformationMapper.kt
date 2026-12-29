@@ -25,6 +25,7 @@ fun AppInformationModel.toUiModel(
         internetUsageAfterFirewall = internetUsageAfterFirewall,
         mobileDataAllowed = mobileDataAllowed,
         wifiAllowed = wifiAllowed,
+        roamingBlocked = roamingBlocked,
         uid = uid
     )
 }
@@ -37,7 +38,8 @@ fun AppInformationUiModel.toAppInformationModel(): AppInformationModel {
         totalInternetUsage = totalInternetUsage,
         internetUsageAfterFirewall = internetUsageAfterFirewall,
         mobileDataAllowed = mobileDataAllowed,
-        wifiAllowed = wifiAllowed
+        wifiAllowed = wifiAllowed,
+        roamingBlocked = roamingBlocked
     )
 }
 
@@ -48,6 +50,7 @@ fun AppInformationEntity.toDomain(): AppInformationModel {
         totalInternetUsage = totalInternetUsage,
         mobileDataAllowed = mobileDataAllowed,
         wifiAllowed = wifiAllowed,
+        roamingBlocked = roamingBlocked,
         internetUsageAfterFirewall = internetUsageAfterFirewall,
         uid = uid
     )
@@ -60,6 +63,7 @@ fun AppInformationModel.toEntity(): AppInformationEntity {
         totalInternetUsage = totalInternetUsage,
         mobileDataAllowed = mobileDataAllowed,
         wifiAllowed = wifiAllowed,
+        roamingBlocked = roamingBlocked,
         uid = uid,
         internetUsageAfterFirewall = internetUsageAfterFirewall
     )

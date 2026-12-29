@@ -11,5 +11,6 @@ data class AppInformationUiModel(
     val totalInternetUsage: Long,
     val internetUsageAfterFirewall: Long,
     val mobileDataAllowed: Boolean,
-    val wifiAllowed: Boolean
+    val wifiAllowed: Boolean,
+    val roamingBlocked: Boolean
 )
