@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -137,6 +138,13 @@ class MainActivity : ComponentActivity() {
             mutableStateOf(
                 !powerManager.isIgnoringBatteryOptimizations(context.packageName)
             )
+        }
+
+        LifecycleResumeEffect(Unit) {
+            if (powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
+                showDialog = false
+            }
+            onPauseOrDispose { }
         }
 
         val settingsLauncher = rememberLauncherForActivityResult(
