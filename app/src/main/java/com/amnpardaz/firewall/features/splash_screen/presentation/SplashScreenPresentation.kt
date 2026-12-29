@@ -32,7 +32,7 @@ fun SplashScreenPresentation(
     }
 
     val composition by rememberLottieComposition(
-        LottieCompositionSpec.Asset("images/splash.json")
+        LottieCompositionSpec.Asset("images/splash_transparent_background.json")
     )
 
     val progress by animateLottieCompositionAsState(
