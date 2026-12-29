@@ -133,28 +133,27 @@ class MainActivity : ComponentActivity() {
             context.getSystemService(Context.POWER_SERVICE) as PowerManager
         }
 
-        var isIgnoringBatteryOptimizations by remember {
-            mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
+        var showDialog by remember {
+            mutableStateOf(
+                !powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            )
         }
-
-        val showBatteryPrompt by mainViewModel.showBatteryPrompt.collectAsStateWithLifecycle()
 
         val settingsLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.StartActivityForResult()
         ) {
-            if (powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
-                isIgnoringBatteryOptimizations = true
+            val isGranted = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+
+            if (isGranted) {
+                showDialog = false
                 onPermissionGranted()
-            } else {
-                mainViewModel.dismissBatteryPrompt()
-                onDismiss()
             }
         }
 
-        if (showBatteryPrompt && !isIgnoringBatteryOptimizations) {
+        if (showDialog) {
             AlertDialog(
                 onDismissRequest = {
-                    mainViewModel.dismissBatteryPrompt()
+                    showDialog = false
                     onDismiss()
                 },
                 title = {
@@ -184,7 +183,7 @@ class MainActivity : ComponentActivity() {
                 dismissButton = {
                     TextButton(
                         onClick = {
-                            mainViewModel.dismissBatteryPrompt()
+                            showDialog = false
                             onDismiss()
                         }
                     ) {
