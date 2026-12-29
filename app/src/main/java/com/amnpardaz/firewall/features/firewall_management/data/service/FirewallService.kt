@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -13,7 +14,6 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Process
-import android.system.OsConstants
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
@@ -23,9 +23,6 @@ import com.amnpardaz.firewall.R
 import com.amnpardaz.firewall.core.data.observers.IpListObserver
 import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
-import com.amnpardaz.firewall.features.firewall_management.data.parser.IPv4PacketParser
-import com.amnpardaz.firewall.features.firewall_management.data.parser.IPv6PacketParser
-import com.amnpardaz.firewall.features.firewall_management.domain.model.PacketInfo
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateLastFirewallConnectionStateUseCase
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
@@ -33,6 +30,11 @@ import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.GetAl
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.UpdateDeviceApplicationUseCase
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.formatBytes
 import dagger.hilt.android.AndroidEntryPoint
+import eu.faircode.netguard.Allowed
+import eu.faircode.netguard.Packet
+import eu.faircode.netguard.ServiceSinkhole
+import eu.faircode.netguard.Usage
+import eu.faircode.netguard.Util
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,11 +43,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.FileInputStream
-import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -53,7 +52,12 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @SuppressLint("VpnServicePolicy")
 @AndroidEntryPoint
-class FirewallVpnService : VpnService() {
+// The NetGard native engine (app/src/main/jni/netguard) resolves its JNI
+// symbols by class name (Java_eu_faircode_netguard_ServiceSinkhole_*) and
+// calls back into that class, so this service extends the copied NetGard
+// ServiceSinkhole host (native jni_* declarations + default callbacks)
+// and overrides the callbacks with this app rules below.
+class FirewallVpnService : ServiceSinkhole() {
 
     companion object {
         const val ACTION_STOP_VPN =
@@ -72,7 +76,8 @@ class FirewallVpnService : VpnService() {
     private val totalBytes = AtomicLong(0)
     private var vpnInterface: ParcelFileDescriptor? = null
 
-    private var packetJob: Job? = null
+    private var tunnelThread: Thread? = null
+    private var usageJob: Job? = null
     private var notificationJob: Job? = null
 
     @Volatile
@@ -119,12 +124,15 @@ class FirewallVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        createJniContext()
         startNotification()
         serviceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
                 blockedIps = ipList.toSet()
+                // NetGard keeps the tunnel running and only rebuilds the
+                // in-memory filters; the native sessions are rechecked
+                // against isAddressAllowed, so the TUN is not re-established.
                 prepareUidIPFilters()
-                updateRoutes()
             }
         }
 
@@ -281,13 +289,65 @@ class FirewallVpnService : VpnService() {
         mapUidIPFilters = newFilters
     }
 
-    // NetGard ServiceSinkhole.isAddressAllowed, returning the boolean
-    // Packet.allowed decision. The filter/filter_udp/hosts/forward branches
-    // have no counterpart in Main (no such preferences or tables there):
-    // in Main the running service always applies the IP filters, then falls
-    // back to the per-uid Wi-Fi/mobile/roaming decision, exactly like the
-    // "!filtered -> mapUidAllowed" tail of NetGard's method.
-    private fun isAddressAllowed(info: PacketInfo, uid: Int): Boolean {
+    // Called from native code (NetGard ServiceSinkhole.isAddressAllowed).
+    // Returning null makes the native engine drop the packet/session;
+    // returning an Allowed lets it forward the traffic. The
+    // filter/filter_udp/hosts/forward branches of NetGard method have no
+    // counterpart in Main (no such preferences or tables there): in Main
+    // the running service always applies the IP filters, then falls back
+    // to the per-uid Wi-Fi/mobile/roaming decision, exactly like the
+    // "!filtered -> mapUidAllowed" tail of NetGard method.
+    override fun isAddressAllowed(packet: Packet): Allowed? {
+        analyzedCount.incrementAndGet()
+
+        val allowed = checkPacketAllowed(
+            packet.version, packet.protocol, packet.dport, packet.daddr, packet.uid
+        )
+        packet.allowed = allowed
+
+        if (allowed) {
+            allowedCount.incrementAndGet()
+        } else {
+            blockedCount.incrementAndGet()
+            Log.d(TAG, "BLOCKED IP: ${packet.daddr}")
+        }
+
+        return if (allowed) Allowed() else null
+    }
+
+    // Called from native code (NetGard ServiceSinkhole.accountUsage).
+    // The native engine reports the accumulated sent/received bytes of a
+    // session when it closes and then resets its counters, so the values
+    // below are deltas to add, not cumulative totals.
+    override fun accountUsage(usage: Usage) {
+        val bytes = usage.Sent + usage.Received
+        if (bytes <= 0 || usage.Uid <= 0) {
+            return
+        }
+
+        totalBytes.addAndGet(bytes)
+
+        getApplicationPackages(usage.Uid).forEach { packageName ->
+            pendingUsage
+                .getOrPut(packageName) { AtomicLong(0) }
+                .addAndGet(bytes)
+        }
+    }
+
+    // Called from native code (NetGard ServiceSinkhole.nativeExit).
+    // On a fatal tunnel error NetGard disables itself; mirror that here by
+    // turning the firewall off, which stops the VPN through the collector
+    // in onCreate. A normal jni_stop does not report an exit.
+    override fun nativeExit(reason: String?) {
+        Log.w(TAG, "Native exit reason=$reason")
+        serviceScope.launch {
+            updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
+        }
+    }
+
+    private fun checkPacketAllowed(
+        version: Int, protocol: Int, dport: Int, daddr: String, uid: Int
+    ): Boolean {
         // Allow self (NetGard: packet.uid == Process.myUid())
         if (uid == Process.myUid()) {
             return true
@@ -296,23 +356,22 @@ class FirewallVpnService : VpnService() {
         val app = appSettingsByUid[uid]
 
         // Allow unknown system traffic (NetGard: uid < 2000 and uid not
-        // known). Only TCP/UDP packets reach this point in Main, because
-        // getApplicationUid already returns -1 for every other protocol,
-        // which is NetGard's isSupported(TCP/UDP) subset.
+        // known). The native engine resolves the uid itself (get_uid /
+        // getUidQ callback), including for ICMP sessions.
         if (uid < 2000 && app == null) {
             return true
         }
 
         // IP filters are checked before the general per-uid decision.
         val destinationAddress = try {
-            InetAddress.getByName(info.destinationIp)
+            InetAddress.getByName(daddr)
         } catch (_: Exception) {
             null
         }
 
         if (destinationAddress != null) {
-            val exactKey = IPKey(info.version, info.protocol, info.destinationPort, uid)
-            val anyPortKey = IPKey(info.version, info.protocol, 0, uid)
+            val exactKey = IPKey(version, protocol, dport, uid)
+            val anyPortKey = IPKey(version, protocol, 0, uid)
             for (key in listOf(exactKey, anyPortKey)) {
                 val ipRule = mapUidIPFilters[key]?.get(destinationAddress)
                 if (ipRule != null && !ipRule.isExpired()) {
@@ -393,36 +452,41 @@ class FirewallVpnService : VpnService() {
         }
     }
 
-    private fun updateRoutes() {
-        val builder = Builder()
-            .setSession("My Firewall")
-            .setMtu(1500)
-            .addAddress("10.0.0.2", 32)
-            .addRoute("0.0.0.0", 0)
-
-        blockedIps.forEach { ip ->
-            if (ip != "0.0.0.0")
-                builder.addRoute(ip, 32)
+    // NetGard ServiceSinkhole.getBuilder + startVPN + startNative, for
+    // this app rules: filtering is always on here, subnet routing is off,
+    // IPv6 is on. NetGard addAllowedApplication mode (filter off) is not
+    // used. Per-blocked-IP /32 routes are not added: the native engine
+    // drops blocked destinations itself after isAddressAllowed.
+    private fun startVpn() {
+        if (tunnelThread != null) {
+            return
         }
 
-        val tun = builder.establish() ?: return
-
-        vpnInterface = tun
-    }
-
-    private fun startVpn() {
-
-        // if (vpnInterface != null) return
-
-        val builder = Builder()
+        val builder = VpnService.Builder()
             .setSession("My Firewall")
-            .setMtu(1500)
             .addAddress("10.0.0.2", 32)
+            .addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128)
             .addRoute("0.0.0.0", 0)
+            .addRoute("2000::", 3)
 
-        blockedIps.forEach { ip ->
-            if (ip != "0.0.0.0")
-                builder.addRoute(ip, 32)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val connectivityManager =
+                getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+            builder.setMetered(isMeteredNetwork(connectivityManager))
+        }
+
+        for (dns in getDnsServers()) {
+            builder.addDnsServer(dns)
+        }
+
+        builder.setMtu(jni_get_mtu())
+
+        // NetGard getBuilder with filter on: own traffic bypasses the TUN
+        // (forwarded sockets are additionally protected by the engine).
+        try {
+            builder.addDisallowedApplication(packageName)
+        } catch (e: PackageManager.NameNotFoundException) {
+            Log.e(TAG, "Disallowed application error", e)
         }
 
         val tun = builder.establish() ?: return
@@ -432,93 +496,92 @@ class FirewallVpnService : VpnService() {
         startUsageUpdater()
         startNotificationUpdates()
 
-        packetJob = serviceScope.launch {
+        // NetGard startNative with filter on: prepare rules, then start
+        prepareUidIPFilters()
 
-            val input = FileInputStream(tun.fileDescriptor)
-            val packet = ByteArray(32767)
+        Log.i(TAG, "Starting tunnel thread context=$jniContext")
+        jni_start(jniContext, Log.WARN)
 
-            try {
-
-                while (isActive) {
-
-                    val length = input.read(packet)
-
-                    if (length <= 0) continue
-
-                    analyzedCount.incrementAndGet()
-                    totalBytes.addAndGet(length.toLong())
-
-                    val version = (packet[0].toInt() ushr 4) and 0x0F
-
-                    val info = when (version) {
-                        4 -> IPv4PacketParser.parse(packet, length)
-                        6 -> IPv6PacketParser.parse(packet, length)
-                        else -> null
-                    } ?: continue
-
-                    val uid = getApplicationUid(info)
-
-                    if (uid == -1) {
-                        blockedCount.incrementAndGet()
-                        continue
-                    }
-
-                    val packageNames = getApplicationPackages(uid)
-
-                    packageNames.forEach { item ->
-                        pendingUsage
-                            .getOrPut(item) { AtomicLong(0) }
-                            .addAndGet(length.toLong())
-                    }
-
-                    // NetGard isAddressAllowed order: per-uid IP filter first,
-                    // then the general Wi-Fi/mobile/roaming decision.
-                    val isAllowed = isAddressAllowed(info, uid)
-
-                    if (!isAllowed) {
-
-                        blockedCount.incrementAndGet()
-
-                        Log.d(TAG, "BLOCKED IP: ${info.destinationIp}")
-
-                        continue
-                    }
-
-                    // 5. Traffic is allowed
-                    allowedCount.incrementAndGet()
-                    //todo forward traffic
-                }
-
-            } catch (e: IOException) {
-
-                if (isActive) {
-                    Log.e(TAG, "Packet reader error", e)
-                }
-
-            } catch (e: Exception) {
-
-                if (isActive) {
-                    Log.e(TAG, "VPN processing error", e)
-                }
-
-            } finally {
-
-                try {
-                    input.close()
-                } catch (e: IOException) {
-                    Log.e(TAG, "Error closing packet input", e)
-                }
-            }
+        tunnelThread = Thread {
+            Log.i(TAG, "Running tunnel context=$jniContext")
+            // fwd53=false: this app has no port forwarding (NetGard:
+            // mapForward.containsKey(53)); rcode=3 is the NetGard default.
+            jni_run(jniContext, tun.fd, false, 3)
+            Log.i(TAG, "Tunnel exited")
+            tunnelThread = null
         }
+        tunnelThread?.start()
 
         Log.d(TAG, "VPN started")
     }
 
+    // NetGard ServiceSinkhole.stopNative
+    private fun stopNativeTunnel() {
+        val thread = tunnelThread ?: return
+
+        Log.i(TAG, "Stopping tunnel thread")
+
+        jni_stop(jniContext)
+
+        var joining: Thread? = thread
+        while (joining != null && joining.isAlive) {
+            try {
+                Log.i(TAG, "Joining tunnel thread context=$jniContext")
+                joining.join()
+            } catch (e: InterruptedException) {
+                Log.i(TAG, "Joined tunnel interrupted")
+            }
+            joining = tunnelThread
+        }
+        tunnelThread = null
+
+        jni_clear(jniContext)
+
+        Log.i(TAG, "Stopped tunnel thread")
+    }
+
+    // NetGard ServiceSinkhole.getDns + Util.getDefaultDNS, without the
+    // custom-DNS preferences (this app has none): system DNS servers of
+    // the active network with loopback/any-local filtered out, and the
+    // NetGard fallback servers when none are found.
+    private fun getDnsServers(): List<InetAddress> {
+        val listDns = mutableListOf<InetAddress>()
+
+        for (defDns in Util.getDefaultDNS(this)) {
+            try {
+                val dns = InetAddress.getByName(defDns)
+                if (!listDns.contains(dns) &&
+                    !(dns.isLoopbackAddress || dns.isAnyLocalAddress)
+                ) {
+                    listDns.add(dns)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "DNS resolve error $defDns", e)
+            }
+        }
+
+        if (listDns.isEmpty()) {
+            try {
+                listDns.add(InetAddress.getByName("8.8.8.8"))
+                listDns.add(InetAddress.getByName("8.8.4.4"))
+                listDns.add(InetAddress.getByName("2001:4860:4860::8888"))
+                listDns.add(InetAddress.getByName("2001:4860:4860::8844"))
+            } catch (e: Exception) {
+                Log.e(TAG, "DNS fallback error", e)
+            }
+        }
+
+        return listDns
+    }
+
     private fun startUsageUpdater(){
-        serviceScope.launch {
+        usageJob?.cancel()
+        usageJob = serviceScope.launch {
             while (isActive){
+                // accountUsage reports per-session deltas; flush and reset
+                // so each delta is added to the database exactly once.
                 val snapshot = pendingUsage.entries.map { entry ->
-                    entry.key to entry.value.get()
+                    entry.key to entry.value.getAndSet(0)
                 }
 
                 snapshot.forEach { (packageName, bytes) ->
@@ -531,6 +594,8 @@ class FirewallVpnService : VpnService() {
                             )
                     }
                 }
+
+                delay(5000.milliseconds)
             }
         }
     }
@@ -568,38 +633,6 @@ class FirewallVpnService : VpnService() {
                 ?: emptyList()
         } catch (_: Exception) {
             emptyList()
-        }
-    }
-
-    private fun getApplicationUid(info: PacketInfo): Int {
-        if (info.sourcePort == -1 || info.destinationPort == -1) {
-            return -1
-        }
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val protocol = when (info.protocol) {
-                6 -> OsConstants.IPPROTO_TCP
-                17 -> OsConstants.IPPROTO_UDP
-                else -> return -1
-            }
-            try {
-                val connectivityManager = getSystemService(
-                    ConnectivityManager::class.java
-                )
-                connectivityManager?.getConnectionOwnerUid(
-                    protocol,
-                    InetSocketAddress(info.sourceIp, info.sourcePort),
-                    InetSocketAddress(info.destinationIp, info.destinationPort)
-                ) ?: -1
-            } catch (e: SecurityException) {
-                Log.w(TAG, "Cannot get connection owner UID: ${e.message}")
-                -1
-            } catch (e: Exception) {
-                Log.w(TAG, "Error getting connection owner UID: ${e.message}")
-                -1
-            }
-        } else {
-            -1
         }
     }
 
@@ -695,8 +728,10 @@ class FirewallVpnService : VpnService() {
         notificationJob?.cancel()
         notificationJob = null
 
-        packetJob?.cancel()
-        packetJob = null
+        usageJob?.cancel()
+        usageJob = null
+
+        stopNativeTunnel()
 
         vpnInterface?.let { vpn ->
             try {
@@ -723,6 +758,7 @@ class FirewallVpnService : VpnService() {
     override fun onDestroy() {
 
         stopVpn()
+        destroyJniContext()
         stopNotification()
         serviceScope.cancel()
         super.onDestroy()
