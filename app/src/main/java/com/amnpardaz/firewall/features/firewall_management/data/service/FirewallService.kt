@@ -21,9 +21,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.net.ConnectivityManagerCompat
 import androidx.core.app.NotificationManagerCompat
 import com.amnpardaz.firewall.R
-import com.amnpardaz.firewall.core.domain.model.NetworkType
 import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
-import com.amnpardaz.firewall.core.domain.usecase.GetNetworkTypeUseCase
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateLastFirewallConnectionStateUseCase
@@ -140,16 +138,6 @@ class FirewallVpnService : ServiceSinkhole() {
     @Volatile
     private var blockAllDestinations = false
 
-    // Global network-type gate (fixingBugs GetNetworkTypeUseCase, written
-    // by the app-list header switches): both = no global restriction;
-    // wifi = Wi-Fi enabled for all apps (mobile gated off); mobileData =
-    // mobile enabled for all (Wi-Fi gated off); none = all gated off.
-    // The header also mirrors these switches into every app's database
-    // flags; the gate ANDs with the per-app switch in the decision below
-    // so a restrictive global choice always wins while it is set.
-    @Volatile
-    private var globalNetworkType: NetworkType = NetworkType.both
-
     // Blocked Settings IPs parsed to addresses once, when the list
     // changes, instead of on every filter rebuild. The "0.0.0.0" wildcard
     // is excluded here; it is handled via blockAllDestinations.
@@ -192,9 +180,6 @@ class FirewallVpnService : ServiceSinkhole() {
 
     @Inject
     lateinit var ipListUseCase: GetIpListUseCase
-
-    @Inject
-    lateinit var getNetworkTypeUseCase: GetNetworkTypeUseCase
 
     @Inject
     lateinit var lastFirewallConnectionStateUseCase: LastFirewallConnectionStateUseCase
@@ -254,16 +239,6 @@ class FirewallVpnService : ServiceSinkhole() {
                 // in-memory filters; the native sessions are rechecked
                 // against isAddressAllowed, so the TUN is not re-established.
                 prepareUidIPFilters()
-            }
-        }
-
-        serviceScope.launch {
-            getNetworkTypeUseCase.networkType().collect { type ->
-                globalNetworkType = type
-                // No TUN rebuild needed (fixingBugs called updateRoutes()
-                // here): routes are constant and decisions read this value
-                // directly; running native sessions are rechecked against
-                // isAddressAllowed.
             }
         }
 
@@ -423,6 +398,10 @@ class FirewallVpnService : ServiceSinkhole() {
     // NetGard's rule.roaming term has no counterpart; on metered networks
     // the mobile-data switch alone decides.
     // Here wifi_blocked == !wifiAllowed and other_blocked == !mobileDataAllowed.
+    // The app-list header switches need no separate handling here: they
+    // rewrite these very flags for every row (updateAllAppsWifiState /
+    // updateAllAppsMobileDataState), and the collectors above rebuild
+    // the maps from the database on every emission.
     private fun isAppAllowedOnCurrentNetwork(
         app: AppInformationModel, state: NetworkState
     ): Boolean {
@@ -430,20 +409,7 @@ class FirewallVpnService : ServiceSinkhole() {
             return false
         }
 
-        val perAppAllowed =
-            if (state.metered) app.mobileDataAllowed else app.wifiAllowed
-
-        // Global gate from the app-list header switches (see the
-        // globalNetworkType field): it only ever restricts further, it
-        // never overrides a per-app block into an allow.
-        val globalGateAllows = when (globalNetworkType) {
-            NetworkType.both -> true
-            NetworkType.wifi -> !state.metered
-            NetworkType.mobileData -> state.metered
-            NetworkType.none -> false
-        }
-
-        return perAppAllowed && globalGateAllows
+        return if (state.metered) app.mobileDataAllowed else app.wifiAllowed
     }
     // NetGard ServiceSinkhole.prepareUidIPFilters(String dname) with
     // dname == null (full load; the partial DNS-update path has no
