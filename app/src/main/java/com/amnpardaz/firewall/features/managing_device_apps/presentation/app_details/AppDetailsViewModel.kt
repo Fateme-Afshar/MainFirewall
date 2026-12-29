@@ -2,9 +2,12 @@ package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_de
 
 import android.app.Application
 import android.graphics.drawable.Drawable
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.application
 import androidx.lifecycle.viewModelScope
+import com.amnpardaz.firewall.core.data.dataStore.DataStoreConstant
 import com.amnpardaz.firewall.core.data.shreMethods.getAppNetworkUsage
 import com.amnpardaz.firewall.core.data.shreMethods.hasUsageStatsPermission
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -22,6 +26,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AppDetailsViewModel @Inject constructor(
     private val repository: DeviceApplicationRepository,
+    private val dataStore: DataStore<Preferences>,
     application: Application,
 ) : AndroidViewModel(application) {
     private val _totalInternetUsage = MutableStateFlow<Long>(-1)
@@ -108,10 +113,38 @@ class AppDetailsViewModel @Inject constructor(
     }
 
     fun hasUsageAccess() {
-        _showUsagePermissionGrantedDialog.value = !hasUsageStatsPermission(application)
+        viewModelScope.launch {
+            try {
+                if (hasUsageStatsPermission(application)) {
+                    _showUsagePermissionGrantedDialog.value = false
+                    dataStore.updateData { preferences ->
+                        preferences.toMutablePreferences().also {
+                            it[DataStoreConstant.USAGE_ACCESS_PROMPT_DISMISSED] = false
+                        }
+                    }
+                } else {
+                    val dismissed =
+                        dataStore.data.first()[DataStoreConstant.USAGE_ACCESS_PROMPT_DISMISSED]
+                            ?: false
+                    _showUsagePermissionGrantedDialog.value = !dismissed
+                }
+            } catch (e: Exception) {
+                _showUsagePermissionGrantedDialog.value = !hasUsageStatsPermission(application)
+            }
+        }
     }
 
     fun dismissUsageAccessDialog() {
         _showUsagePermissionGrantedDialog.value = false
+        viewModelScope.launch {
+            try {
+                dataStore.updateData { preferences ->
+                    preferences.toMutablePreferences().also {
+                        it[DataStoreConstant.USAGE_ACCESS_PROMPT_DISMISSED] = true
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 }
