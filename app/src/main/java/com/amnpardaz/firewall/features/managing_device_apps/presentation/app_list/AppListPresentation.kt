@@ -1,18 +1,15 @@
 package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list
 
 import android.annotation.SuppressLint
-import android.graphics.drawable.Drawable
-import android.widget.ImageView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,22 +18,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,16 +40,22 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amnpardaz.firewall.core.domain.model.NetworkType
+import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.components.ApplicationsHeader
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.utils.UsageFilter
+import java.util.Locale
 
 @SuppressLint("ViewModelConstructorInComposable")
 @Composable
@@ -66,20 +64,14 @@ fun AppListPresentation(
     viewModel: AppListViewModel = hiltViewModel(),
     onAppClick: (AppInformationUiModel) -> Unit
 ) {
-
-    LaunchedEffect(viewModel) {
-        viewModel.getAllInstalledApp()
-    }
-
     val apps by viewModel.appInfoListState.collectAsStateWithLifecycle()
 
     AppList(
-        modifier,
-        apps,
+        modifier = modifier,
+        apps = apps,
         onAppClick = onAppClick,
-        viewModel
+        viewModel = viewModel
     )
-
 }
 
 @Composable
@@ -95,49 +87,42 @@ fun AppList(
         mutableStateOf(UsageFilter.ALL)
     }
 
-    var isFilterMenuExpanded by remember {
-        mutableStateOf(false)
-    }
-
+    val networkType by viewModel.networkTypeState.collectAsStateWithLifecycle()
     val appListState by viewModel.appListState.collectAsStateWithLifecycle()
+    val updateNetworkState by viewModel.updateNetworkState.collectAsStateWithLifecycle()
 
     var visibleItemCount by remember { mutableIntStateOf(20) }
+    var enableAllAppsWifiAccess by remember { mutableStateOf(true) }
+    var enableAllAppsMobileDataAccess by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        viewModel.networkType()
+    }
 
     LaunchedEffect(searchQuery, selectedFilter) {
         visibleItemCount = 20
     }
 
-    val filteredApps = remember(apps, searchQuery, selectedFilter) {
+    LaunchedEffect(networkType) {
+        enableAllAppsWifiAccess = networkType == NetworkType.wifi || networkType == NetworkType.both
+        enableAllAppsMobileDataAccess =
+            networkType == NetworkType.mobileData || networkType == NetworkType.both
+    }
 
-        val searchedApps = apps.filter { app ->
-            app.appName.contains(searchQuery.trim(), ignoreCase = true) ||
-                    app.packageName.contains(searchQuery.trim(), ignoreCase = true)
-        }
-
-
-        when (selectedFilter) {
-
-            UsageFilter.ALL -> searchedApps
-
-            UsageFilter.HIGHEST_USAGE -> searchedApps.sortedByDescending {
-                it.totalInternetUsage
-            }
-
-            UsageFilter.LOWEST_USAGE -> searchedApps.sortedBy {
-                it.totalInternetUsage
-            }
-
-            UsageFilter.ZERO_USAGE -> searchedApps.filter {
-                it.totalInternetUsage == 0L
+    val filteredApps = remember(apps, searchQuery) {
+        if (searchQuery.isBlank()) {
+            apps
+        } else {
+            val query = searchQuery.trim()
+            apps.filter { app ->
+                app.appName.contains(query, ignoreCase = true)
             }
         }
     }
-
+    val listState = rememberLazyListState()
     val displayedApps = remember(filteredApps, visibleItemCount) {
         filteredApps.take(visibleItemCount)
     }
-
-    val listState = rememberLazyListState()
 
     LaunchedEffect(listState, filteredApps.size, visibleItemCount) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
@@ -150,153 +135,90 @@ fun AppList(
             }
     }
 
+    if(updateNetworkState == UpdateNetworkState.LOADING){
+        LoadingDialog()
+    }
+
     Column(
         modifier = modifier.fillMaxSize()
     ) {
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            placeholder = {
-                Text("Search applications...")
+        ApplicationsHeader(
+            filteredCount = filteredApps.size,
+            selectedFilter = selectedFilter,
+            appListState = appListState,
+            onFilterSelected = {
+                viewModel.filterApplications(it)
+                selectedFilter = it
             },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    TextButton(
-                        onClick = { searchQuery = "" }
-                    ) {
-                        Text("Clear")
-                    }
-                }
+            onRetry = { viewModel.getAllInstalledApp() },
+            searchQuery = searchQuery,
+            onSearchQueryChanged = {
+                searchQuery = it
             },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp)
-        )
+            modifier = modifier,
+            wifiFilterEnabled = enableAllAppsWifiAccess,
+            mobileDataFilterEnabled = enableAllAppsMobileDataAccess,
+            onWifiFilterChanged = {
+                enableAllAppsWifiAccess = it
+                viewModel.updateNetworkType(enableAllAppsMobileDataAccess, enableAllAppsWifiAccess)
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            Text(
-                text = "Applications",
-                style = MaterialTheme.typography.titleLarge
-            )
-
-            Box {
-
-                OutlinedButton(
-                    onClick = {
-                        isFilterMenuExpanded = true
-                    }
-                ) {
-                    Text("Filter  ▾")
-                }
-
-                DropdownMenu(
-                    expanded = isFilterMenuExpanded,
-                    onDismissRequest = {
-                        isFilterMenuExpanded = false
-                    }
-                ) {
-
-                    UsageFilter.entries.forEach { filter ->
-
-                        val label = when (filter) {
-                            UsageFilter.ALL -> "All applications"
-                            UsageFilter.HIGHEST_USAGE -> "Highest usage"
-                            UsageFilter.LOWEST_USAGE -> "Lowest usage"
-                            UsageFilter.ZERO_USAGE -> "No usage"
-                        }
-
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (selectedFilter == filter)
-                                        "✓ $label"
-                                    else label
-                                )
-                            },
-                            onClick = {
-                                selectedFilter = filter
-                                isFilterMenuExpanded = false
-                            }
-                        )
-                    }
-                }
+            },
+            onMobileDataFilterChanged = {
+                enableAllAppsMobileDataAccess = it
+                viewModel.updateNetworkType(enableAllAppsMobileDataAccess, enableAllAppsWifiAccess)
             }
-        }
-
-        Text(
-            text = "${filteredApps.size} applications found (${displayedApps.size} shown)",
-            modifier = Modifier.padding(16.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        HorizontalDivider()
-        if (appListState == AppListState.LOADING)
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-
-        if(appListState == AppListState.ERROR)
-            Text(
-                text = "Something went Wrong",
-                modifier = Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-        if (appListState == AppListState.SUCCESS)
+        if (appListState == AppListState.SUCCESS) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-
                 items(
                     items = displayedApps,
-                    key = { it.packageName }
+                    key = { it.packageName },
+                    contentType = { "app_item" }
                 ) { app ->
-
                     AppUsageItem(
                         app = app,
                         onClick = {
+                            viewModel.updateTotalInternetUsage(app.packageName)
                             onAppClick(app)
+                        },
+                        onWifiToggle = { isAllowed ->
+                            viewModel.updateWifiAllowed(
+                                app.toAppInformationModel(), isAllowed
+                            )
+                        },
+                        onMobileDataToggle = { isAllowed ->
+                            viewModel.updateMobileDataAllowed(
+                                app.toAppInformationModel(), isAllowed
+                            )
                         }
                     )
                 }
             }
+        }
     }
-}
-
-
-enum class UsageFilter {
-    ALL,
-    HIGHEST_USAGE,
-    LOWEST_USAGE,
-    ZERO_USAGE
 }
 
 @Composable
 fun AppUsageItem(
     app: AppInformationUiModel,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onWifiToggle: (Boolean) -> Unit,
+    onMobileDataToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val iconBitmap = remember(app.icon) {
+        app.icon.toBitmap().asImageBitmap()
+    }
+
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -310,133 +232,121 @@ fun AppUsageItem(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
-            AndroidView(
-                factory = { ImageView(it) },
-                update = {
-                    it.setImageDrawable(app.icon)
-                },
+            Image(
+                bitmap = iconBitmap,
+                contentDescription = app.appName,
                 modifier = Modifier.size(44.dp)
             )
 
             Spacer(Modifier.width(12.dp))
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = app.appName,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Text(
+                text = app.appName,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (app.isSystemApp) {
+                Spacer(Modifier.width(4.dp))
 
-                Spacer(Modifier.height(4.dp))
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "System App",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                NetworkStatus(
-                    label = "Wi-Fi",
-                    allowed = app.wifiAllowed
-                )
-
-                NetworkStatus(
-                    label = "Mobile",
-                    allowed = app.mobileDataAllowed
-                )
-
-            }
+            NetworkStatus(
+                icon = Icons.Default.Wifi,
+                allowed = app.wifiAllowed,
+                onClick = { onWifiToggle(!app.wifiAllowed) }
+            )
 
             Spacer(Modifier.width(8.dp))
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Default.KeyboardArrowRight,
-                contentDescription = "App details",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            NetworkStatus(
+                icon = Icons.Default.SignalCellularAlt,
+                allowed = app.mobileDataAllowed,
+                onClick = { onMobileDataToggle(!app.mobileDataAllowed) }
             )
         }
     }
 }
 
 @Composable
-private fun NetworkStatus(
-    label: String,
-    allowed: Boolean
+fun NetworkStatus(
+    icon: ImageVector,
+    allowed: Boolean,
+    onClick: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp)
     ) {
         Icon(
-            imageVector = if (allowed)
-                Icons.Default.CheckCircle
-            else
-                Icons.Default.Block,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
+            imageVector = icon,
+            contentDescription = if (allowed) "Allowed" else "Blocked",
             tint = if (allowed)
                 Color(0xFF2EAD68)
             else
-                MaterialTheme.colorScheme.error
-        )
-
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+                MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(22.dp)
         )
     }
 }
 
-@Composable
-fun UsageInfo(
-    title: String,
-    value: String
-) {
-    Column {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+fun formatBytes(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
 
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold
-        )
+    val units = listOf("KB", "MB", "GB", "TB")
+    var size = bytes.toDouble() / 1024
+    var index = 0
+
+    while (size >= 1024 && index < units.lastIndex) {
+        size /= 1024
+        index++
     }
+
+    return String.format(Locale.US, "%.2f %s", size, units[index])
 }
 
 @Composable
-fun NetworkSwitch(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+fun LoadingDialog(
+    message: String = "Please wait..."
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium
-        )
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = 24.dp,
+                    vertical = 24.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 3.dp
+                )
 
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+        }
     }
-}
-
-
-fun Drawable.toComposeBitmap(): ImageBitmap {
-    return this.toBitmap().asImageBitmap()
 }

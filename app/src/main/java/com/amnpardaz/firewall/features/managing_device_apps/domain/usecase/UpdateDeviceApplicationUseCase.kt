@@ -8,18 +8,10 @@ import javax.inject.Singleton
 @Singleton
 class UpdateDeviceApplicationUseCase @Inject constructor(private val repository: DeviceApplicationRepository) {
 
-    suspend fun updateMobileDataAllowed(packageName: String , mobileDataAllowed: Boolean) =
-        repository.updateMobileDataState(packageName, mobileDataAllowed )
-
-    suspend fun updateWifiAllowed(packageName: String , wifiAllowed: Boolean) =
-        repository.updateWifiState(packageName, wifiAllowed )
-
     suspend fun updateInternetUsageAfterFirewall(packageName: String, trafficSize: Long) {
         repository.get(packageName).firstOrNull()?.let { appInformationModel ->
             val trafficNewValue = appInformationModel.internetUsageAfterFirewall
-            val totalInternetUsage = appInformationModel.totalInternetUsage
             repository.updateInternetUsageAfterFirewall(packageName, trafficNewValue + trafficSize)
-            repository.updateTotalInternetUsage(packageName, totalInternetUsage + trafficSize)
         }
     }
 

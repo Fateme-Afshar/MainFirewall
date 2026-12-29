@@ -4,19 +4,13 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import com.amnpardaz.firewall.features.managing_device_apps.data.database.entity.AppInformationEntity
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
+import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppListModel
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 
 
 fun AppInformationModel.toUiModel(
-    packageManager: PackageManager,
+    icon: Drawable,isSystemApp: Boolean
 ): AppInformationUiModel {
-
-    val icon = try {
-        packageManager.getApplicationIcon(packageName)
-    } catch (_: PackageManager.NameNotFoundException) {
-        throw PackageManager.NameNotFoundException()
-    }
-
     return AppInformationUiModel(
         icon = icon,
         appName = appName,
@@ -25,7 +19,8 @@ fun AppInformationModel.toUiModel(
         internetUsageAfterFirewall = internetUsageAfterFirewall,
         mobileDataAllowed = mobileDataAllowed,
         wifiAllowed = wifiAllowed,
-        uid = uid
+        uid = uid,
+        isSystemApp = isSystemApp
     )
 }
 
@@ -50,6 +45,18 @@ fun AppInformationEntity.toDomain(): AppInformationModel {
         wifiAllowed = wifiAllowed,
         internetUsageAfterFirewall = internetUsageAfterFirewall,
         uid = uid
+    )
+}
+
+fun AppListModel.toDomain(): AppInformationModel {
+    return AppInformationModel(
+        appName = appName,
+        packageName = packageName,
+        totalInternetUsage = 0,
+        mobileDataAllowed = mobileDataAllowed,
+        wifiAllowed = wifiAllowed,
+        internetUsageAfterFirewall = 0,
+        uid = 0
     )
 }
 

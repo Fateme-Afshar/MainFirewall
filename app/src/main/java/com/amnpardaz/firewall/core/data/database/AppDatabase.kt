@@ -22,7 +22,7 @@ import com.amnpardaz.firewall.features.managing_device_apps.data.database.entity
         PacketLogEntity::class,
         AppInformationEntity::class
     ],
-    version = 3,
+    version = 1,
     exportSchema = false
 )
 @TypeConverters(DateConverter::class, StringListConverter::class)

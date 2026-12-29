@@ -17,6 +17,8 @@
 
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".FirewallApplication"
@@ -60,26 +62,14 @@
 
 
         <receiver
-            android:name=".features.managing_device_apps.data.broadcastReceiver.InstallingApplicationBroadcastReceiver"
+            android:name=".features.managing_device_apps.data.broadcastReceiver.ApplicationChangesReceiver"
             android:enabled="true"
             android:exported="true">
 
             <intent-filter>
                 <action android:name="android.intent.action.PACKAGE_ADDED" />
-
-                <data android:scheme="package" />
-            </intent-filter>
-
-        </receiver>
-
-        <receiver
-            android:name=".features.managing_device_apps.data.broadcastReceiver.UnInstallingApplicationReceiver"
-            android:enabled="true"
-            android:exported="true">
-
-            <intent-filter>
                 <action android:name="android.intent.action.PACKAGE_REMOVED" />
-
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
                 <data android:scheme="package" />
             </intent-filter>
 

@@ -21,7 +21,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.net.ConnectivityManagerCompat
 import androidx.core.app.NotificationManagerCompat
 import com.amnpardaz.firewall.R
+import com.amnpardaz.firewall.core.domain.model.NetworkType
 import com.amnpardaz.firewall.core.domain.usecase.GetIpListUseCase
+import com.amnpardaz.firewall.core.domain.usecase.GetNetworkTypeUseCase
 import com.amnpardaz.firewall.features.firewall_management.data.observer.FirewallTrafficObserver
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.LastFirewallConnectionStateUseCase
 import com.amnpardaz.firewall.features.firewall_management.domain.usecases.UpdateLastFirewallConnectionStateUseCase
@@ -138,6 +140,12 @@ class FirewallVpnService : ServiceSinkhole() {
     @Volatile
     private var blockAllDestinations = false
 
+    // Global network-type override (fixingBugs GetNetworkTypeUseCase):
+    // both = follow the physical network; wifi/mobileData force that
+    // network's per-app switch; none blocks every known app.
+    @Volatile
+    private var globalNetworkType: NetworkType = NetworkType.both
+
     // Blocked Settings IPs parsed to addresses once, when the list
     // changes, instead of on every filter rebuild. The "0.0.0.0" wildcard
     // is excluded here; it is handled via blockAllDestinations.
@@ -180,6 +188,9 @@ class FirewallVpnService : ServiceSinkhole() {
 
     @Inject
     lateinit var ipListUseCase: GetIpListUseCase
+
+    @Inject
+    lateinit var getNetworkTypeUseCase: GetNetworkTypeUseCase
 
     @Inject
     lateinit var lastFirewallConnectionStateUseCase: LastFirewallConnectionStateUseCase
@@ -229,6 +240,16 @@ class FirewallVpnService : ServiceSinkhole() {
                 // in-memory filters; the native sessions are rechecked
                 // against isAddressAllowed, so the TUN is not re-established.
                 prepareUidIPFilters()
+            }
+        }
+
+        serviceScope.launch {
+            getNetworkTypeUseCase.networkType().collect { type ->
+                globalNetworkType = type
+                // No TUN rebuild needed (fixingBugs called updateRoutes()
+                // here): routes are constant and decisions read this value
+                // directly; running native sessions are rechecked against
+                // isAddressAllowed.
             }
         }
 
@@ -394,7 +415,13 @@ class FirewallVpnService : ServiceSinkhole() {
             return false
         }
 
-        return if (state.metered) app.mobileDataAllowed else app.wifiAllowed
+        return when (globalNetworkType) {
+            NetworkType.wifi -> app.wifiAllowed
+            NetworkType.mobileData -> app.mobileDataAllowed
+            NetworkType.none -> false
+            NetworkType.both ->
+                if (state.metered) app.mobileDataAllowed else app.wifiAllowed
+        }
     }
     // NetGard ServiceSinkhole.prepareUidIPFilters(String dname) with
     // dname == null (full load; the partial DNS-update path has no

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.collections.map
 
 @Singleton
 class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao: AppInformationDao) :
@@ -18,6 +19,25 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
 
     override suspend fun getAll(): Flow<List<AppInformationModel>> =
         appInformationDao.getAll().map { entities -> entities.map { entity -> entity.toDomain() } }
+
+
+    override suspend fun getAllHighestUsageAfterFirewall(): Flow<List<AppInformationModel>> =
+        appInformationDao.getAllHighUsageAfterFirewall()
+            .map { entities -> entities.map { entity -> entity.toDomain() } }
+
+    override suspend fun getAllLowestUsageAfterFirewall(): Flow<List<AppInformationModel>> =
+        appInformationDao.getAllLowUsageAfterFirewall()
+            .map { entities -> entities.map { entity -> entity.toDomain() } }
+
+    override suspend fun getAllZeroUsageAfterFirewall(): Flow<List<AppInformationModel>> =
+        appInformationDao.getAllZeroUsageAfterFirewall()
+            .map { entities -> entities.map { entity -> entity.toDomain() } }
+
+    override suspend fun getTotalInternetUsage(packageName: String): Flow<Long> =
+        appInformationDao.getTotalInternetUsage(packageName)
+
+    override suspend fun getInternetUsageAfterFirewall(packageName: String): Flow<Long> =
+        appInformationDao.getInternetUsageAfterFirewall(packageName)
 
     override suspend fun insert(appInformation: AppInformationModel) =
         appInformationDao.insert(appInformation.toEntity())
@@ -37,13 +57,19 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     override suspend fun updateTotalInternetUsage(
         packageName: String,
         totalInternetUsage: Long
-    ): Int = appInformationDao.updateTotalInternetUsage(totalInternetUsage,packageName)
+    ): Int = appInformationDao.updateTotalInternetUsage(totalInternetUsage, packageName)
 
     override suspend fun updateMobileDataState(
         packageName: String,
         mobileDataAllowed: Boolean
     ): Int =
         appInformationDao.updateMobileDataAllowedState(packageName, mobileDataAllowed)
+
+    override suspend fun updateAllAppsWifiState(wifiAllowed: Boolean): Int =
+        appInformationDao.updateAllWifiAccessState(wifiAllowed)
+
+    override suspend fun updateAllAppsMobileDataState(mobileDataAllowed: Boolean): Int =
+        appInformationDao.updateAllMobileAccessState(mobileDataAllowed)
 
     override suspend fun deleteAppWithPackageName(packageName: String): Int =
         appInformationDao.deleteAppWithPackageName(packageName)

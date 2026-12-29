@@ -12,17 +12,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.AppListViewModel
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun SplashScreenPresentation(
-    onSplashFinished: (() -> Unit)? = null
+    onSplashFinished: (() -> Unit)? = null,
+    viewModel: AppListViewModel = hiltViewModel()
 ) {
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshAllAppList()
+    }
 
     val composition by rememberLottieComposition(
         LottieCompositionSpec.Asset("images/splash.json")
