@@ -71,7 +71,12 @@ android {
                 }
 
             optimization {
-                enable = true
+                // Keep disabled: with AGP 9.5 this block activated R8
+                // optimization passes for the listed packages even with
+                // minify off, crashing the release build at launch.
+                // Release must stay equivalent to debug until minify is
+                // deliberately enabled (and proguard-rules.pro wired in).
+                enable = false
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
                 isMinifyEnabled = false
                 isShrinkResources = false
