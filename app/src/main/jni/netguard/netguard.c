@@ -246,11 +246,6 @@ Java_eu_faircode_netguard_ServiceSinkhole_jni_1get_1stats(
     return jarray;
 }
 
-// Addition for live traffic polling in this app (not in NetGard:
-// NetGard only learns traffic totals from account_usage when sessions
-// close). Returns the reported cumulative traffic (ctx->traffic) plus
-// the not-yet-reported sent/received counters of the active sessions,
-// so long-lived connections are counted while they are still open.
 JNIEXPORT jlong JNICALL
 Java_eu_faircode_netguard_ServiceSinkhole_jni_1get_1traffic(
         JNIEnv *env, jobject instance, jlong context) {
@@ -955,7 +950,6 @@ jfieldID fidUsageReceived = NULL;
 
 void account_usage(const struct arguments *args, jint version, jint protocol,
                    const char *daddr, jint dport, jint uid, jlong sent, jlong received) {
-    // Addition for live traffic polling in this app (not in NetGard)
     args->ctx->traffic += (uint64_t) (sent + received);
 #ifdef PROFILE_JNI
     float mselapsed;

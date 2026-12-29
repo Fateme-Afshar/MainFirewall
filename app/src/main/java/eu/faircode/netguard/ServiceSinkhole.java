@@ -19,17 +19,6 @@ package eu.faircode.netguard;
     Copyright 2015-2026 by Marcel Bokhorst (M66B)
 */
 
-// JNI host for the NetGard native engine (app/src/main/jni/netguard).
-// The native code resolves Java_eu_faircode_netguard_ServiceSinkhole_*
-// symbols by name and calls back into this class (isAddressAllowed,
-// logPacket, dnsResolved, isDomainBlocked, getUidQ, accountUsage,
-// nativeExit, nativeError, protect). The native method declarations and
-// the getUidQ implementation below are copied from NetGard's
-// ServiceSinkhole.java; the callback defaults are no-ops (null/false)
-// for the features that have no counterpart in this app (packet log
-// database, DNS cache, hosts file). The subclass in this app
-// (FirewallVpnService) overrides isAddressAllowed/accountUsage/
-// nativeExit with this app's per-uid Wi-Fi/mobile and IP rules.
 import android.annotation.TargetApi;
 import android.net.ConnectivityManager;
 import android.net.VpnService;
@@ -50,10 +39,6 @@ public class ServiceSinkhole extends VpnService {
             System.loadLibrary("netguard");
             loaded = true;
         } catch (Throwable t) {
-            // A missing/broken native library must never take the whole
-            // process down: this class backs the exported VPN service,
-            // so a class-init failure here crashes the app at launch
-            // whenever the firewall auto-starts.
             Log.e(TAG, "Failed to load native library 'netguard'", t);
             loaded = false;
         }
@@ -81,20 +66,14 @@ public class ServiceSinkhole extends VpnService {
 
     protected native int[] jni_get_stats(long context);
 
-    // Addition in this app for live traffic polling (see netguard.c)
     protected native long jni_get_traffic(long context);
 
     protected native void jni_done(long context);
 
-    // Helper for Kotlin subclasses: Kotlin reports "Constructor of the
-    // inner class 'Builder' can only be called with a receiver of the
-    // containing class" for VpnService.Builder() called from a
-    // VpnService subclass, so the Builder is created here in Java.
     protected Builder newVpnBuilder() {
         return new Builder();
     }
 
-    // Copied from NetGard ServiceSinkhole.onCreate (native init part)
     protected void createJniContext() {
         if (!NATIVE_LOADED) {
             Log.e(TAG, "Native library unavailable; skipping JNI init");
@@ -113,7 +92,6 @@ public class ServiceSinkhole extends VpnService {
         Log.i(TAG, "Created context=" + jniContext);
     }
 
-    // Copied from NetGard ServiceSinkhole.onDestroy (native part)
     protected void destroyJniContext() {
         Log.i(TAG, "Destroy context=" + jniContext);
         synchronized (jniLock) {

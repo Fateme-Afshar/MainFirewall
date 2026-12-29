@@ -98,9 +98,6 @@ fun AppList(
         viewModel.networkType()
     }
 
-    // After process death the composition restores search/filter from
-    // rememberSaveable while the ViewModel starts from defaults; adopt
-    // the restored values (no-op on a normal cold start).
     LaunchedEffect(Unit) {
         viewModel.restorePagingState(searchQuery, selectedFilter)
     }
@@ -111,11 +108,7 @@ fun AppList(
             networkType == NetworkType.mobileData || networkType == NetworkType.both
     }
 
-    // Search and usage filtering happen inside the database paging query
-    // (AppListViewModel); `apps` already holds exactly the loaded pages
-    // for the current filter + search text.
     val listState = rememberLazyListState()
-    // Fetch the next page (50 rows) from the database near the end.
     LaunchedEffect(listState, apps.size) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastVisibleIndex ->

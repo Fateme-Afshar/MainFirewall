@@ -67,10 +67,6 @@ class AppListViewModel @Inject constructor(
     private var isJobRunning = false
     private var filterJob: Job? = null
 
-    // Paging state for the app list: pages of PAGE_SIZE rows are fetched
-    // from the database as the user scrolls instead of loading every row
-    // up front. The full-list repository Flows are untouched (the
-    // firewall service still consumes them for its rule maps).
     private val pagingMutex = Mutex()
     private var currentFilter: UsageFilter = UsageFilter.ALL
     private var currentSearchQuery: String = ""
@@ -120,10 +116,6 @@ class AppListViewModel @Inject constructor(
         }
     }
 
-    // Loads the first page (PAGE_SIZE rows) for the current filter/search
-    // from the database and replaces the accumulated list. On a truly
-    // empty database it seeds from the installed packages first (the
-    // one place a full device scan is still needed).
     private suspend fun loadFirstPageInternal(showLoading: Boolean) {
         pagingMutex.withLock {
             if (showLoading) {
@@ -216,10 +208,6 @@ class AppListViewModel @Inject constructor(
         }
     }
 
-    // Adopts UI-restored search/filter (rememberSaveable in the
-    // presentation) after process death, when this ViewModel is
-    // recreated with defaults while the composition restores the
-    // previous values. No-op when nothing changed.
     fun restorePagingState(query: String, filter: UsageFilter) {
         if (query == currentSearchQuery && filter == currentFilter) return
         currentSearchQuery = query
@@ -403,9 +391,6 @@ class AppListViewModel @Inject constructor(
             repository.updateAllAppsWifiState(enableWifiAccess)
             repository.updateAllAppsMobileDataState(enableMobileAccess)
 
-            // Reflect the new flags in the already-loaded pages at once;
-            // pages not loaded yet read them from the database when the
-            // user scrolls to them.
             _appInfoList.value = _appInfoList.value.map { item ->
                 item.copy(
                     wifiAllowed = enableWifiAccess,

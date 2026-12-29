@@ -7,12 +7,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 
-/**
- * Activity-scoped state that must survive configuration changes.
- * Kept in a ViewModel (instead of an Activity property) so values are
- * not lost when the activity is recreated (rotation, process death
- * restore with a surviving task, ...).
- */
 @HiltViewModel
 class MainViewModel @Inject constructor() : ViewModel() {
 

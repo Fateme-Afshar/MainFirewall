@@ -19,10 +19,6 @@ package eu.faircode.netguard;
     Copyright 2015-2026 by Marcel Bokhorst (M66B)
 */
 
-// Copied subset of NetGard Util.java (getDefaultDNS + jni_getprop):
-// only this part is needed to resolve the system DNS servers for
-// ServiceSinkhole.getDns; the rest of NetGard's Util has no counterpart
-// in this app.
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
