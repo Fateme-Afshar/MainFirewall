@@ -223,6 +223,11 @@ class FirewallVpnService : ServiceSinkhole() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!isNativeLoaded()) {
+            Log.e(TAG, "Native engine unavailable; stopping service")
+            stopSelf()
+            return
+        }
         createJniContext()
         registerNetworkStateCallback()
         startNotification()
@@ -704,6 +709,9 @@ class FirewallVpnService : ServiceSinkhole() {
     // used. Per-blocked-IP /32 routes are not added: the native engine
     // drops blocked destinations itself after isAddressAllowed.
     private fun startVpn() {
+        if (!isNativeLoaded() || jniContext == 0L) {
+            return
+        }
         if (tunnelThread != null) {
             return
         }

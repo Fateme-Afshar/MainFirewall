@@ -42,8 +42,26 @@ import java.net.InetSocketAddress;
 public class ServiceSinkhole extends VpnService {
     private static final String TAG = "NetGuard.ServiceSinkhole";
 
+    private static final boolean NATIVE_LOADED;
+
     static {
-        System.loadLibrary("netguard");
+        boolean loaded;
+        try {
+            System.loadLibrary("netguard");
+            loaded = true;
+        } catch (Throwable t) {
+            // A missing/broken native library must never take the whole
+            // process down: this class backs the exported VPN service,
+            // so a class-init failure here crashes the app at launch
+            // whenever the firewall auto-starts.
+            Log.e(TAG, "Failed to load native library 'netguard'", t);
+            loaded = false;
+        }
+        NATIVE_LOADED = loaded;
+    }
+
+    protected static boolean isNativeLoaded() {
+        return NATIVE_LOADED;
     }
 
     protected long jniContext = 0;
@@ -78,6 +96,10 @@ public class ServiceSinkhole extends VpnService {
 
     // Copied from NetGard ServiceSinkhole.onCreate (native init part)
     protected void createJniContext() {
+        if (!NATIVE_LOADED) {
+            Log.e(TAG, "Native library unavailable; skipping JNI init");
+            return;
+        }
         if (jniContext != 0) {
             Log.w(TAG, "Create with context=" + jniContext);
             jni_stop(jniContext);
