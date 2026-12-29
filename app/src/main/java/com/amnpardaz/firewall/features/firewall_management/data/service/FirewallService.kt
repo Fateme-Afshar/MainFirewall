@@ -45,6 +45,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
@@ -71,7 +73,7 @@ class FirewallVpnService : ServiceSinkhole() {
         private const val ACTIVE_POLL_MS = 5_000L
         private const val IDLE_POLL_MS = 30_000L
         private const val IDLE_POLLS_BEFORE_BACKOFF = 2
-        private const val NETWORK_STATE_MAX_AGE_MS = 30_000L
+        private const val NETWORK_STATE_MAX_AGE_MS = 2_000L
         // ICMP(1), TCP(6), UDP(17), ICMPv6(58); IPKey normalizes dport to 0
         // for the ICMP protocols.
         private val FILTER_PROTOCOLS = intArrayOf(1, 6, 17, 58)
@@ -204,6 +206,10 @@ class FirewallVpnService : ServiceSinkhole() {
 
     private val pendingUsage =
         ConcurrentHashMap<String, AtomicLong>()
+
+    // Serializes flushPendingUsage callers (maintenance loop vs. the final
+    // flush in stopVpn) so a delta cannot be written twice.
+    private val usageFlushMutex = Mutex()
 
     override fun onCreate() {
         super.onCreate()
@@ -354,11 +360,13 @@ class FirewallVpnService : ServiceSinkhole() {
         }
     }
 
-    // Order-independent fingerprint of the fields that affect firewall
-    // decisions (uid/package and the three network switches). Usage
-    // counters are excluded on purpose: Room re-emits the app list whenever
-    // this service flushes usage, and rebuilding the rule maps and IP
-    // filters for those emissions was pure waste.
+    // Sequential fingerprint of the fields that affect firewall decisions
+    // (uid/package and the three network switches). Usage counters are
+    // excluded on purpose: Room re-emits the app list whenever this
+    // service flushes usage, and rebuilding the rule maps and IP filters
+    // for those emissions was pure waste. Room emits a stable row order,
+    // and if that order ever changed the worst case is one extra rebuild
+    // -- the safe direction.
     private fun appsFingerprint(apps: List<AppInformationModel>): Long {
         var hash = apps.size.toLong()
         for (app in apps) {
@@ -367,7 +375,7 @@ class FirewallVpnService : ServiceSinkhole() {
             h = h * 31 + if (app.wifiAllowed) 1 else 0
             h = h * 31 + if (app.mobileDataAllowed) 1 else 0
             h = h * 31 + if (app.roamingBlocked) 1 else 0
-            hash += h
+            hash = hash * 31 + h
         }
         return hash
     }
@@ -700,8 +708,12 @@ class FirewallVpnService : ServiceSinkhole() {
         }
         synchronized(tunnelStateLock) {
             tunnelThread = thread
+            // Start under the lock so a concurrent stop either claims the
+            // thread before it exists or after it is running -- never in
+            // between, where join would skip a not-yet-started thread and
+            // jni_clear would race the about-to-start jni_run.
+            thread.start()
         }
-        thread.start()
 
         Log.d(TAG, "VPN started")
     }
@@ -804,8 +816,8 @@ class FirewallVpnService : ServiceSinkhole() {
                     val text = buildTrafficNotificationText(traffic)
                     changed = text != lastNotificationText
                     if (changed) {
-                        lastNotificationText = text
                         postTrafficNotification(text)
+                        lastNotificationText = text
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -829,32 +841,36 @@ class FirewallVpnService : ServiceSinkhole() {
     // (usage arriving mid-flush is kept for the next round), and a failed
     // write leaves its delta queued instead of losing it.
     private suspend fun flushPendingUsage() {
-        if (pendingUsage.isEmpty()) {
-            return
-        }
-
-        for ((packageName, counter) in pendingUsage) {
-            val bytes = counter.get()
-            if (bytes <= 0) {
-                continue
+        // Serialized: the maintenance loop and the final flush in stopVpn
+        // must never write the same delta twice (peek-then-subtract is
+        // only safe under this lock).
+        usageFlushMutex.withLock {
+            if (pendingUsage.isEmpty()) {
+                return@withLock
             }
-            try {
-                updateDeviceApplicationUseCase.updateInternetUsageAfterFirewall(
-                    packageName,
-                    bytes
-                )
-                counter.addAndGet(-bytes)
-                if (counter.get() == 0L) {
-                    pendingUsage.remove(packageName, counter)
+
+            for ((packageName, counter) in pendingUsage) {
+                val bytes = counter.get()
+                if (bytes <= 0) {
+                    continue
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Usage flush failed for $packageName", e)
+                try {
+                    updateDeviceApplicationUseCase.updateInternetUsageAfterFirewall(
+                        packageName,
+                        bytes
+                    )
+                    counter.addAndGet(-bytes)
+                    if (counter.get() == 0L) {
+                        pendingUsage.remove(packageName, counter)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Usage flush failed for $packageName", e)
+                }
             }
         }
     }
-
     // Reads the native live traffic total (jni_get_traffic, netguard.c).
     // jniLock serializes against destroyJniContext, which holds the same
     // lock in the Java host, so the native context cannot be freed while
