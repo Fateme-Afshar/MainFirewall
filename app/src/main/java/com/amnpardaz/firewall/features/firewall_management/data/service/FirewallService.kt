@@ -246,9 +246,9 @@ class FirewallVpnService : ServiceSinkhole() {
     // That per-uid registration happens here for every known app uid.
     // Main's address list carries no protocol/dport (unlike NetGard access
     // rows, which are created per packet), so each address is registered
-    // under dport 0 for TCP (6) and UDP (17) -- the only protocols with
-    // port numbers, see IPKey below -- and isAddressAllowed falls back to
-    // that entry after the exact NetGard key lookup.
+    // under dport 0 for TCP (6), UDP (17) and ICMP (1/58; IPKey normalizes
+    // their dport to 0) -- and isAddressAllowed falls back to that entry
+    // after the exact NetGard key lookup.
     private fun prepareUidIPFilters() {
         if (blockedIps.isEmpty() || appSettingsByUid.isEmpty()) {
             mapUidIPFilters = emptyMap()
@@ -270,7 +270,7 @@ class FirewallVpnService : ServiceSinkhole() {
             val version = if (inetAddress is Inet4Address) 4 else 6
 
             for (uid in appSettingsByUid.keys) {
-                for (protocol in listOf(6, 17)) {
+                for (protocol in listOf(1, 6, 17, 58)) {
                     val key = IPKey(version, protocol, 0, uid)
                     val filtersForKey = newFilters.getOrPut(key) { mutableMapOf() }
 
@@ -359,6 +359,15 @@ class FirewallVpnService : ServiceSinkhole() {
         // getUidQ callback), including for ICMP sessions.
         if (uid < 2000 && app == null) {
             return true
+        }
+
+        // "0.0.0.0" in this app Settings list means block all destinations:
+        // as a literal destination it never occurs in real traffic, and
+        // 0.0.0.0/0 is the usual notation for every IPv4 destination.
+        // This deviates from NetGard, whose access rules are literal
+        // per-uid addresses with no wildcard (README-fa section 3).
+        if (blockedIps.contains("0.0.0.0")) {
+            return false
         }
 
         // IP filters are checked before the general per-uid decision.

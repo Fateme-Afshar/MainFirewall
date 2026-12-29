@@ -308,6 +308,12 @@ fun SettingsScreenPresentation(
                     }
                 }
 
+                Text(
+                    text = "Traffic to these exact destination IPs is blocked in every app. Enter 0.0.0.0 to block all destinations.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 HorizontalDivider()
 
                 if (savedIpList.isEmpty()) {
