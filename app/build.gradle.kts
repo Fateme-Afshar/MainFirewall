@@ -38,8 +38,35 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePropertiesFile = rootProject.file("keystore.properties")
+            if (keystorePropertiesFile.exists()) {
+                val keystoreProperties =
+                    java.util.Properties().apply {
+                        load(java.io.FileInputStream(keystorePropertiesFile))
+                    }
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Installable locally without a keystore (debug-signed). For a
+            // properly signed release, put keystore.properties in the
+            // project root with storeFile/storePassword/keyAlias/keyPassword
+            // (git-ignored; never commit it or the .jks).
+            signingConfig =
+                if (rootProject.file("keystore.properties").exists()) {
+                    signingConfigs.getByName("release")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
+
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
