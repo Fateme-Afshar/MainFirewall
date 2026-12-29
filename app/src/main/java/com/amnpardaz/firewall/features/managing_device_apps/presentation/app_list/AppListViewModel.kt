@@ -216,6 +216,26 @@ class AppListViewModel @Inject constructor(
         }
     }
 
+    // Adopts UI-restored search/filter (rememberSaveable in the
+    // presentation) after process death, when this ViewModel is
+    // recreated with defaults while the composition restores the
+    // previous values. No-op when nothing changed.
+    fun restorePagingState(query: String, filter: UsageFilter) {
+        if (query == currentSearchQuery && filter == currentFilter) return
+        currentSearchQuery = query
+        currentFilter = filter
+        searchJob?.cancel()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                loadFirstPageInternal(showLoading = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _appListState.value = AppListState.ERROR
+            }
+        }
+    }
+
     fun refreshAllAppList() = viewModelScope.launch(Dispatchers.IO) {
         _appListState.value = AppListState.LOADING
         try {
@@ -295,6 +315,7 @@ class AppListViewModel @Inject constructor(
     }
 
     fun filterApplications(filter: UsageFilter) {
+        if (filter == currentFilter) return
         currentFilter = filter
         filterJob?.cancel()
         filterJob = viewModelScope.launch(Dispatchers.IO) {

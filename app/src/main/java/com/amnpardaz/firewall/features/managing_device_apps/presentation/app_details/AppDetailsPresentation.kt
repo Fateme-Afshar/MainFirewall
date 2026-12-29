@@ -65,8 +65,8 @@ fun AppDetailsPresentation(
     }
 
 
-    var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
-    var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
+    var wifiAllowed by remember(app.packageName) { mutableStateOf(app.wifiAllowed) }
+    var mobileDataAllowed by remember(app.packageName) { mutableStateOf(app.mobileDataAllowed) }
 
     val totalInternetUsage by viewModel.totalInternetUsage.collectAsStateWithLifecycle()
     val internetUsageAfterFirewall by viewModel.internetUsageAfterFirewall.collectAsStateWithLifecycle()

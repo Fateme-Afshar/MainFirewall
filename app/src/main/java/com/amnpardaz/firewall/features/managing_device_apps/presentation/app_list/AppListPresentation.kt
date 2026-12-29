@@ -34,6 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -80,9 +82,14 @@ fun AppList(
     onAppClick: (AppInformationUiModel) -> Unit,
     viewModel: AppListViewModel
 ) {
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    var selectedFilter by remember {
+    var selectedFilter by rememberSaveable(
+        saver = Saver<UsageFilter, String>(
+            save = { it.name },
+            restore = { UsageFilter.valueOf(it) }
+        )
+    ) {
         mutableStateOf(UsageFilter.ALL)
     }
 
@@ -96,6 +103,13 @@ fun AppList(
 
     LaunchedEffect(Unit) {
         viewModel.networkType()
+    }
+
+    // After process death the composition restores search/filter from
+    // rememberSaveable while the ViewModel starts from defaults; adopt
+    // the restored values (no-op on a normal cold start).
+    LaunchedEffect(Unit) {
+        viewModel.restorePagingState(searchQuery, selectedFilter)
     }
 
     LaunchedEffect(networkType) {

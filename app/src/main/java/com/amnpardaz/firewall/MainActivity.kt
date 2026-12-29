@@ -15,6 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -44,7 +46,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var navigator: AppNavigator
 
-    private var showNotificationDialog by mutableStateOf(false)
+    private lateinit var mainViewModel: MainViewModel
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
             if (isGranted) {
                 // startFirewallService()
             } else {
-                showNotificationDialog = true
+                mainViewModel.setShowPermissionRationale(true)
 
             }
         }
@@ -78,11 +80,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mainViewModel = ViewModelProvider(this)[MainViewModel::class.java]
         checkNotificationPermission()
         enableEdgeToEdge()
 
         setContent {
             FirewallApplicationTheme {
+                val showNotificationDialog by
+                    mainViewModel.showPermissionRationale.collectAsStateWithLifecycle()
                 val navController = rememberNavController()
 
                 Scaffold(
@@ -194,7 +199,7 @@ class MainActivity : ComponentActivity() {
     private fun DialogNotGrantedNotificationPermission() {
         AlertDialog(
             onDismissRequest = {
-                showNotificationDialog = false
+                mainViewModel.setShowPermissionRationale(false)
             },
             title = {
                 Text("Notification Permission Required")
@@ -209,7 +214,7 @@ class MainActivity : ComponentActivity() {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showNotificationDialog = false
+                        mainViewModel.setShowPermissionRationale(false)
 
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
 
@@ -229,7 +234,7 @@ class MainActivity : ComponentActivity() {
             dismissButton = {
                 TextButton(
                     onClick = {
-                        showNotificationDialog = false
+                        mainViewModel.setShowPermissionRationale(false)
                     }
                 ) {
                     Text("Cancel")
