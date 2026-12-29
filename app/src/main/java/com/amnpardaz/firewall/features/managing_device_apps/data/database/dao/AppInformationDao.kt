@@ -13,16 +13,16 @@ interface AppInformationDao : BaseDao<AppInformationEntity> {
     @Query("SELECT * FROM app_information WHERE packageName= :packageName")
     fun get(packageName: String): Flow<AppInformationEntity?>
 
-    @Query("SELECT wifiAllowed,mobileDataAllowed,appName,packageName FROM app_information")
+    @Query("SELECT wifiAllowed,mobileDataAllowed,appName,packageName,uid FROM app_information")
     fun getAll(): Flow<List<AppListModel>>
 
-    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information ORDER BY internetUsageAfterFirewall DESC")
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information ORDER BY internetUsageAfterFirewall DESC")
     fun getAllHighUsageAfterFirewall(): Flow<List<AppListModel>>
 
-    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information ORDER BY internetUsageAfterFirewall ASC")
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information ORDER BY internetUsageAfterFirewall ASC")
     fun getAllLowUsageAfterFirewall(): Flow<List<AppListModel>>
 
-    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName FROM app_information where internetUsageAfterFirewall = 0")
+    @Query(" SELECT wifiAllowed, mobileDataAllowed, appName, packageName, uid FROM app_information where internetUsageAfterFirewall = 0")
     fun getAllZeroUsageAfterFirewall(): Flow<List<AppListModel>>
 
     @Query(" SELECT totalInternetUsage FROM app_information where packageName =:packageName ")

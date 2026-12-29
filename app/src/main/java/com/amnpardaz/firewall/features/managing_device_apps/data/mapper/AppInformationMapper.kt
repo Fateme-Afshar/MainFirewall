@@ -56,7 +56,7 @@ fun AppListModel.toDomain(): AppInformationModel {
         mobileDataAllowed = mobileDataAllowed,
         wifiAllowed = wifiAllowed,
         internetUsageAfterFirewall = 0,
-        uid = 0
+        uid = uid
     )
 }
 

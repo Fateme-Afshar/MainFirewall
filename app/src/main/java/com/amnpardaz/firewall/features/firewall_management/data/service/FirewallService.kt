@@ -210,6 +210,16 @@ class FirewallVpnService : ServiceSinkhole() {
     private var appSettingsByUid =
         emptyMap<Int, AppInformationModel>()
 
+    // Same settings indexed by package name: fallback lookup path if a
+    // stored uid ever fails to match the packet uid (the fixingBugs
+    // app-list projection once delivered uid = 0 for every app, which
+    // made the uid map miss every packet and block all apps).
+    @Volatile
+    private var appSettingsByPackage =
+        emptyMap<String, AppInformationModel>()
+
+    private val uidByPackage = ConcurrentHashMap<String, Int>()
+
     // NetGard ServiceSinkhole.mapUidIPFilters: IPKey -> (address -> IPRule)
     @Volatile
     private var mapUidIPFilters: Map<IPKey, Map<InetAddress, IPRule>> =
@@ -266,6 +276,7 @@ class FirewallVpnService : ServiceSinkhole() {
                 }
                 lastAppsFingerprint = fingerprint
                 appSettingsByUid = appList.associateBy { item -> item.uid }
+                appSettingsByPackage = appList.associateBy { item -> item.packageName }
                 prepareUidIPFilters()
             }
         }
@@ -458,7 +469,20 @@ class FirewallVpnService : ServiceSinkhole() {
 
     private fun prepareUidIPFilters() {
         val addresses = parsedBlockedIps.values
-        val uids = appSettingsByUid.keys
+        // Register filters under the uids packets actually carry: the
+        // stored uid when valid, the PackageManager-resolved uid otherwise.
+        val uids = mutableSetOf<Int>()
+        for (app in appSettingsByPackage.values) {
+            val uid = if (app.uid > 0) {
+                app.uid
+            } else {
+                resolveUidByPackage(app.packageName)
+            }
+            if (uid > 0) {
+                uids += uid
+            }
+        }
+        uids += appSettingsByUid.keys.filter { it > 0 }
         if (addresses.isEmpty() || uids.isEmpty()) {
             mapUidIPFilters = emptyMap()
             return
@@ -541,6 +565,25 @@ class FirewallVpnService : ServiceSinkhole() {
         }
     }
 
+    // One-time PackageManager resolutions, cached for the lifetime of
+    // this service instance; only reached on uid-map misses.
+    private fun resolveUidByPackage(packageName: String): Int =
+        uidByPackage.computeIfAbsent(packageName) { name ->
+            try {
+                packageManager.getApplicationUid(name)
+            } catch (_: Exception) {
+                -1
+            }
+        }
+
+    private fun resolveAppByUid(uid: Int): AppInformationModel? {
+        if (uid <= 0) {
+            return null
+        }
+        val packages = packagesByUid.computeIfAbsent(uid) { getApplicationPackages(it) }
+        return packages.firstNotNullOfOrNull { appSettingsByPackage[it] }
+    }
+
     private fun checkPacketAllowed(
         version: Int, protocol: Int, dport: Int, daddr: String, uid: Int
     ): Boolean {
@@ -549,7 +592,7 @@ class FirewallVpnService : ServiceSinkhole() {
             return true
         }
 
-        val app = appSettingsByUid[uid]
+        val app = appSettingsByUid[uid] ?: resolveAppByUid(uid)
 
         // Allow unknown system traffic (NetGard: uid < 2000 and uid not
         // known). The native engine resolves the uid itself (get_uid /
