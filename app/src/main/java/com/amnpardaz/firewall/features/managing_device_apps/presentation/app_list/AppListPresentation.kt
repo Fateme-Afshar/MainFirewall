@@ -34,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -84,14 +83,8 @@ fun AppList(
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    var selectedFilter by rememberSaveable(
-        saver = Saver<UsageFilter, String>(
-            save = { it.name },
-            restore = { UsageFilter.valueOf(it) }
-        )
-    ) {
-        mutableStateOf(UsageFilter.ALL)
-    }
+    var selectedFilterName by rememberSaveable { mutableStateOf(UsageFilter.ALL.name) }
+    val selectedFilter = UsageFilter.valueOf(selectedFilterName)
 
     val networkType by viewModel.networkTypeState.collectAsStateWithLifecycle()
     val appListState by viewModel.appListState.collectAsStateWithLifecycle()
@@ -148,7 +141,7 @@ fun AppList(
             appListState = appListState,
             onFilterSelected = {
                 viewModel.filterApplications(it)
-                selectedFilter = it
+                selectedFilterName = it.name
             },
             onRetry = { viewModel.getAllInstalledApp() },
             searchQuery = searchQuery,
