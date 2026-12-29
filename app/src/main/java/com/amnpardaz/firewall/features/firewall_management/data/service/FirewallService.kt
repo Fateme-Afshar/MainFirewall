@@ -274,26 +274,26 @@ class FirewallVpnService : ServiceSinkhole() {
     }
 
     // NetGard ServiceSinkhole.getAllowedRules state (Util.isWifiActive /
-    // isMeteredNetwork / isRoaming). Packet decisions read the cached
-    // snapshot refreshed by networkCallback (see currentNetworkState).
+    // isMeteredNetwork). There is no separate roaming state in this app:
+    // roaming traffic runs over mobile data and is governed by the
+    // mobile-data switch like any other metered traffic. Packet decisions
+    // read the cached snapshot refreshed by networkCallback (see
+    // currentNetworkState).
     private data class NetworkState(
         val wifi: Boolean,
         val metered: Boolean,
-        val roaming: Boolean,
         val connected: Boolean
     )
 
     // Fresh snapshot of the active network in a single pass (one
     // activeNetwork + capabilities lookup, instead of repeating them in
-    // isWifiActive/isMeteredNetwork/isRoaming for every decision).
+    // isWifiActive/isMeteredNetwork for every decision).
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
-    @Suppress("DEPRECATION")
     private fun getNetworkState(): NetworkState {
         val network = connectivityManager.activeNetwork
             ?: return NetworkState(
                 wifi = false,
                 metered = false,
-                roaming = false,
                 connected = false
             )
 
@@ -304,12 +304,9 @@ class FirewallVpnService : ServiceSinkhole() {
         // Main has no use_metered preference, so that branch always applies.
         val metered = !wifi && isMeteredNetwork()
 
-        val roaming = connectivityManager.activeNetworkInfo?.isRoaming ?: false
-
         return NetworkState(
             wifi = wifi,
             metered = metered,
-            roaming = roaming,
             connected = true
         )
     }
@@ -361,7 +358,7 @@ class FirewallVpnService : ServiceSinkhole() {
     }
 
     // Sequential fingerprint of the fields that affect firewall decisions
-    // (uid/package and the three network switches). Usage counters are
+    // (uid/package and the Wi-Fi/mobile switches). Usage counters are
     // excluded on purpose: Room re-emits the app list whenever this
     // service flushes usage, and rebuilding the rule maps and IP filters
     // for those emissions was pure waste. Room emits a stable row order,
@@ -374,7 +371,6 @@ class FirewallVpnService : ServiceSinkhole() {
             h = h * 31 + app.packageName.hashCode()
             h = h * 31 + if (app.wifiAllowed) 1 else 0
             h = h * 31 + if (app.mobileDataAllowed) 1 else 0
-            h = h * 31 + if (app.roamingBlocked) 1 else 0
             hash = hash * 31 + h
         }
         return hash
@@ -387,8 +383,10 @@ class FirewallVpnService : ServiceSinkhole() {
     //           (!lockdown || rule.lockdown))
     //       listAllowed.add(rule);
     // Main has no screen/lockdown rule fields, so those terms are absent.
-    // Here wifi_blocked == !wifiAllowed, other_blocked == !mobileDataAllowed
-    // and rule.roaming == roamingBlocked.
+    // Roaming is not separate here either: it runs over mobile data, so
+    // NetGard's rule.roaming term has no counterpart; on metered networks
+    // the mobile-data switch alone decides.
+    // Here wifi_blocked == !wifiAllowed and other_blocked == !mobileDataAllowed.
     private fun isAppAllowedOnCurrentNetwork(
         app: AppInformationModel, state: NetworkState
     ): Boolean {
@@ -396,11 +394,8 @@ class FirewallVpnService : ServiceSinkhole() {
             return false
         }
 
-        val blocked = if (state.metered) !app.mobileDataAllowed else !app.wifiAllowed
-
-        return !blocked && (!state.metered || !(app.roamingBlocked && state.roaming))
+        return if (state.metered) app.mobileDataAllowed else app.wifiAllowed
     }
-
     // NetGard ServiceSinkhole.prepareUidIPFilters(String dname) with
     // dname == null (full load; the partial DNS-update path has no
     // counterpart in Main because Main has no dns table).
@@ -466,7 +461,7 @@ class FirewallVpnService : ServiceSinkhole() {
     // filter/filter_udp/hosts/forward branches of NetGard method have no
     // counterpart in Main (no such preferences or tables there): in Main
     // the running service always applies the IP filters, then falls back
-    // to the per-uid Wi-Fi/mobile/roaming decision, exactly like the
+    // to the per-uid Wi-Fi/mobile decision, exactly like the
     // "!filtered -> mapUidAllowed" tail of NetGard method.
     override fun isAddressAllowed(packet: Packet): Allowed? {
         analyzedCount.incrementAndGet()

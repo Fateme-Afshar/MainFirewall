@@ -14,9 +14,6 @@ class UpdateDeviceApplicationUseCase @Inject constructor(private val repository:
     suspend fun updateWifiAllowed(packageName: String , wifiAllowed: Boolean) =
         repository.updateWifiState(packageName, wifiAllowed )
 
-    suspend fun updateRoamingBlocked(packageName: String , roamingBlocked: Boolean) =
-        repository.updateRoamingState(packageName, roamingBlocked )
-
     suspend fun updateInternetUsageAfterFirewall(packageName: String, trafficSize: Long) {
         repository.get(packageName).firstOrNull()?.let { appInformationModel ->
             val trafficNewValue = appInformationModel.internetUsageAfterFirewall

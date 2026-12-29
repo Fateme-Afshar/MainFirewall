@@ -29,11 +29,4 @@ class AppDetailsViewModel @Inject constructor(private val updateDeviceApplicatio
             )
         }
 
-    fun updateRoamingBlocked(appInformationModel: AppInformationModel) =
-        viewModelScope.launch(Dispatchers.IO) {
-            updateDeviceApplicationUseCase.updateRoamingBlocked(
-                appInformationModel.packageName,
-                appInformationModel.roamingBlocked
-            )
-        }
 }

@@ -38,6 +38,4 @@ interface AppInformationDao : BaseDao<AppInformationEntity> {
     @Query(" UPDATE app_information SET mobileDataAllowed = :isMobileDataAllowed WHERE packageName = :packageName")
     suspend fun updateMobileDataAllowedState(packageName: String,isMobileDataAllowed : Boolean): Int
 
-    @Query(" UPDATE app_information SET roamingBlocked = :isRoamingBlocked WHERE packageName = :packageName")
-    suspend fun updateRoamingBlockedState(packageName: String,isRoamingBlocked : Boolean): Int
 }

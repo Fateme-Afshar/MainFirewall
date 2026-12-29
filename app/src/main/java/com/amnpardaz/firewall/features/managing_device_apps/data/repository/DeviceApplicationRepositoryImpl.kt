@@ -45,12 +45,6 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
     ): Int =
         appInformationDao.updateMobileDataAllowedState(packageName, mobileDataAllowed)
 
-    override suspend fun updateRoamingState(
-        packageName: String,
-        roamingBlocked: Boolean
-    ): Int =
-        appInformationDao.updateRoamingBlockedState(packageName, roamingBlocked)
-
     override suspend fun deleteAppWithPackageName(packageName: String): Int =
         appInformationDao.deleteAppWithPackageName(packageName)
 

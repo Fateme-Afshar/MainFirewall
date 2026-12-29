@@ -11,7 +11,5 @@ data class AppInformationModel(
     val totalInternetUsage: Long,
     val internetUsageAfterFirewall: Long,
     var mobileDataAllowed: Boolean,
-    var wifiAllowed: Boolean,
-    // NetGard Rule.roaming: true = block this app while roaming (metered only)
-    var roamingBlocked: Boolean
+    var wifiAllowed: Boolean
 ) : Parcelable

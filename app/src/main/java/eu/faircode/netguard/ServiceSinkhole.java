@@ -29,7 +29,7 @@ package eu.faircode.netguard;
 // for the features that have no counterpart in this app (packet log
 // database, DNS cache, hosts file). The subclass in this app
 // (FirewallVpnService) overrides isAddressAllowed/accountUsage/
-// nativeExit with this app's per-uid Wi-Fi/mobile/roaming and IP rules.
+// nativeExit with this app's per-uid Wi-Fi/mobile and IP rules.
 import android.annotation.TargetApi;
 import android.net.ConnectivityManager;
 import android.net.VpnService;

@@ -48,7 +48,6 @@ fun AppDetailsPresentation(
 ) {
     var wifiAllowed by remember { mutableStateOf(app.wifiAllowed) }
     var mobileDataAllowed by remember { mutableStateOf(app.mobileDataAllowed) }
-    var roamingBlocked by remember { mutableStateOf(app.roamingBlocked) }
 
     Column(
         modifier = Modifier
@@ -149,25 +148,7 @@ fun AppDetailsPresentation(
                     }
                 )
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
 
-                // NetGard AdapterRule: cbRoaming enabled only if
-                // (!other_blocked || screen_other); Main has no screen_other,
-                // and !other_blocked == mobileDataAllowed here.
-                PermissionItem(
-                    icon = Icons.Default.Public,
-                    title = "Block When Roaming",
-                    description = "Block this app while roaming on mobile data",
-                    checked = roamingBlocked,
-                    enabled = mobileDataAllowed,
-                    onCheckedChange = { newValue ->
-                        roamingBlocked = newValue
-                        app.roamingBlocked = newValue
-                        viewModel.updateRoamingBlocked(app)
-                    }
-                )
             }
         }
 

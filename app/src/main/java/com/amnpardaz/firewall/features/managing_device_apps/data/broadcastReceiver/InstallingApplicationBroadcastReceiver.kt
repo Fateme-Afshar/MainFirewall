@@ -54,7 +54,6 @@ class InstallingApplicationBroadcastReceiver : BroadcastReceiver() {
                             totalInternetUsage = 0,
                             mobileDataAllowed = networkType == NetworkType.mobileData || networkType == NetworkType.both,
                             wifiAllowed = networkType == NetworkType.wifi || networkType == NetworkType.both,
-                            roamingBlocked = false,
                             internetUsageAfterFirewall = 0,
                             appName = appInfo.name,
                             uid = appInfo.uid

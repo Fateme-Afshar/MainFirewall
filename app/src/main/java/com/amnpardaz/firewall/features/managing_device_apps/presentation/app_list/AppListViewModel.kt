@@ -63,7 +63,6 @@ class AppListViewModel @Inject constructor(
                                 icon = packageManager.getApplicationIcon(it.applicationInfo!!),
                                 mobileDataAllowed = true,
                                 wifiAllowed = true,
-                                roamingBlocked = false,
                                 uid = it.applicationInfo!!.uid,
                             )
                         }
