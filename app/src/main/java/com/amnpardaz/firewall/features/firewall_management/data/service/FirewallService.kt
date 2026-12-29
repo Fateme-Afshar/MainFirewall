@@ -409,7 +409,12 @@ class FirewallVpnService : ServiceSinkhole() {
         }
 
         override fun hashCode(): Int {
-            return (version << 40) or (protocol << 32) or (dport << 16) or uid
+            // NetGard Java: (version << 40) | (protocol << 32) | (dport << 16) | uid
+            // Kotlin rejects Int shifts of 32 and above, so shift as Long.
+            return ((version.toLong() << 40) or
+                    (protocol.toLong() << 32) or
+                    (dport.toLong() << 16) or
+                    uid.toLong()).toInt()
         }
 
         override fun toString(): String {
