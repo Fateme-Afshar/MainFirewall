@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -90,17 +89,13 @@ fun AppList(
     val networkType by viewModel.networkTypeState.collectAsStateWithLifecycle()
     val appListState by viewModel.appListState.collectAsStateWithLifecycle()
     val updateNetworkState by viewModel.updateNetworkState.collectAsStateWithLifecycle()
+    val totalCount by viewModel.totalCountState.collectAsStateWithLifecycle()
 
-    var visibleItemCount by remember { mutableIntStateOf(20) }
     var enableAllAppsWifiAccess by remember { mutableStateOf(true) }
     var enableAllAppsMobileDataAccess by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         viewModel.networkType()
-    }
-
-    LaunchedEffect(searchQuery, selectedFilter) {
-        visibleItemCount = 20
     }
 
     LaunchedEffect(networkType) {
@@ -109,28 +104,18 @@ fun AppList(
             networkType == NetworkType.mobileData || networkType == NetworkType.both
     }
 
-    val filteredApps = remember(apps, searchQuery) {
-        if (searchQuery.isBlank()) {
-            apps
-        } else {
-            val query = searchQuery.trim()
-            apps.filter { app ->
-                app.appName.contains(query, ignoreCase = true)
-            }
-        }
-    }
+    // Search and usage filtering happen inside the database paging query
+    // (AppListViewModel); `apps` already holds exactly the loaded pages
+    // for the current filter + search text.
     val listState = rememberLazyListState()
-    val displayedApps = remember(filteredApps, visibleItemCount) {
-        filteredApps.take(visibleItemCount)
-    }
-
-    LaunchedEffect(listState, filteredApps.size, visibleItemCount) {
+    // Fetch the next page (50 rows) from the database near the end.
+    LaunchedEffect(listState, apps.size) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastVisibleIndex ->
-                if (lastVisibleIndex != null && lastVisibleIndex >= visibleItemCount - 5) {
-                    if (visibleItemCount < filteredApps.size) {
-                        visibleItemCount = (visibleItemCount + 20).coerceAtMost(filteredApps.size)
-                    }
+                if (lastVisibleIndex != null && apps.isNotEmpty() &&
+                    lastVisibleIndex >= apps.size - 5
+                ) {
+                    viewModel.loadNextPage()
                 }
             }
     }
@@ -144,7 +129,7 @@ fun AppList(
     ) {
 
         ApplicationsHeader(
-            filteredCount = filteredApps.size,
+            filteredCount = totalCount,
             selectedFilter = selectedFilter,
             appListState = appListState,
             onFilterSelected = {
@@ -155,6 +140,7 @@ fun AppList(
             searchQuery = searchQuery,
             onSearchQueryChanged = {
                 searchQuery = it
+                viewModel.setSearchQuery(it)
             },
             modifier = modifier,
             wifiFilterEnabled = enableAllAppsWifiAccess,
@@ -178,7 +164,7 @@ fun AppList(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(
-                    items = displayedApps,
+                    items = apps,
                     key = { it.packageName },
                     contentType = { "app_item" }
                 ) { app ->

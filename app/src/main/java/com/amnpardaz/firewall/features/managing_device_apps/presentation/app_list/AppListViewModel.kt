@@ -26,7 +26,9 @@ import com.amnpardaz.firewall.features.managing_device_apps.data.repository.Devi
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.utils.UsageFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -36,6 +38,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -63,6 +67,28 @@ class AppListViewModel @Inject constructor(
     private var isJobRunning = false
     private var filterJob: Job? = null
 
+    // Paging state for the app list: pages of PAGE_SIZE rows are fetched
+    // from the database as the user scrolls instead of loading every row
+    // up front. The full-list repository Flows are untouched (the
+    // firewall service still consumes them for its rule maps).
+    private val pagingMutex = Mutex()
+    private var currentFilter: UsageFilter = UsageFilter.ALL
+    private var currentSearchQuery: String = ""
+    private var nextOffset: Int = 0
+    private var endReached: Boolean = false
+
+    @Volatile
+    private var isLoadingPage: Boolean = false
+    private var searchJob: Job? = null
+
+    private val _totalCount = MutableStateFlow(0)
+    val totalCountState: StateFlow<Int> = _totalCount.asStateFlow()
+
+    private companion object {
+        const val PAGE_SIZE = 50
+        const val SEARCH_DEBOUNCE_MS = 300L
+    }
+
     init {
         getAllInstalledApp()
     }
@@ -83,21 +109,107 @@ class AppListViewModel @Inject constructor(
         isJobRunning = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                if (_appInfoList.value.isEmpty()) {
-                    _appListState.value = AppListState.LOADING
-                }
+                loadFirstPageInternal(showLoading = _appInfoList.value.isEmpty())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _appListState.value = AppListState.ERROR
+            } finally {
+                isJobRunning = false
+            }
+        }
+    }
 
-                repository.getAll().collect { appList ->
-                    if (appList.isEmpty()) {
-                        val appInfoList: List<AppInformationUiModel> = getAllDeviceApps()
-                        val appInfoModelList = appInfoList.map { it.toAppInformationModel() }
-                        repository.insertAll(appInfoModelList)
-                    } else {
-                        _appInfoList.value = convertToUiModels(appList)
-                        _appListState.value = AppListState.SUCCESS
+    // Loads the first page (PAGE_SIZE rows) for the current filter/search
+    // from the database and replaces the accumulated list. On a truly
+    // empty database it seeds from the installed packages first (the
+    // one place a full device scan is still needed).
+    private suspend fun loadFirstPageInternal(showLoading: Boolean) {
+        pagingMutex.withLock {
+            if (showLoading) {
+                _appListState.value = AppListState.LOADING
+            }
+
+            var firstPage = fetchPage(PAGE_SIZE, 0)
+
+            if (firstPage.isEmpty()) {
+                val databaseHasAnyApp =
+                    repository.getPageAll(searchQuery = "", limit = 1, offset = 0).isNotEmpty()
+                if (!databaseHasAnyApp) {
+                    val appInfoList = getAllDeviceApps()
+                    repository.insertAll(appInfoList.map { it.toAppInformationModel() })
+                    firstPage = fetchPage(PAGE_SIZE, 0)
+                }
+            }
+
+            _totalCount.value = fetchTotalCount()
+            _appInfoList.value = convertToUiModels(firstPage)
+            nextOffset = firstPage.size
+            endReached = firstPage.size < PAGE_SIZE
+            _appListState.value = AppListState.SUCCESS
+        }
+    }
+
+    private suspend fun fetchPage(limit: Int, offset: Int): List<AppInformationModel> =
+        when (currentFilter) {
+            UsageFilter.ALL -> repository.getPageAll(currentSearchQuery, limit, offset)
+            UsageFilter.HIGHEST_USAGE ->
+                repository.getPageHighestUsage(currentSearchQuery, limit, offset)
+
+            UsageFilter.LOWEST_USAGE ->
+                repository.getPageLowestUsage(currentSearchQuery, limit, offset)
+
+            UsageFilter.ZERO_USAGE ->
+                repository.getPageZeroUsage(currentSearchQuery, limit, offset)
+        }
+
+    private suspend fun fetchTotalCount(): Int =
+        if (currentFilter == UsageFilter.ZERO_USAGE) {
+            repository.getZeroUsageCount(currentSearchQuery)
+        } else {
+            repository.getTotalCount(currentSearchQuery)
+        }
+
+    fun loadNextPage() {
+        if (endReached || isLoadingPage) return
+        isLoadingPage = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                pagingMutex.withLock {
+                    if (endReached) return@withLock
+                    val page = fetchPage(PAGE_SIZE, nextOffset)
+                    if (page.isEmpty()) {
+                        endReached = true
+                        return@withLock
                     }
+                    val existingPackages =
+                        _appInfoList.value.mapTo(HashSet()) { it.packageName }
+                    val newItems = convertToUiModels(page)
+                        .filter { it.packageName !in existingPackages }
+                    _appInfoList.value = _appInfoList.value + newItems
+                    nextOffset += page.size
+                    endReached = page.size < PAGE_SIZE
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _appListState.value = AppListState.ERROR
+            } finally {
+                isLoadingPage = false
+            }
+        }
+    }
 
+    fun setSearchQuery(query: String) {
+        if (query == currentSearchQuery) return
+        currentSearchQuery = query
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(SEARCH_DEBOUNCE_MS)
+            try {
+                loadFirstPageInternal(showLoading = false)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _appListState.value = AppListState.ERROR
             }
@@ -112,7 +224,7 @@ class AppListViewModel @Inject constructor(
             repository.insertAll(appInfoModelList)
             val myPackageName = getApplication<Application>().packageName
             repository.deleteAppWithPackageName(myPackageName)
-            _appListState.value = AppListState.SUCCESS
+            loadFirstPageInternal(showLoading = false)
         } catch (e: Exception) {
             _appListState.value = AppListState.ERROR
         }
@@ -183,26 +295,18 @@ class AppListViewModel @Inject constructor(
     }
 
     fun filterApplications(filter: UsageFilter) {
+        currentFilter = filter
         filterJob?.cancel()
         filterJob = viewModelScope.launch(Dispatchers.IO) {
-            _appListState.value = AppListState.LOADING
-            val sourceFlow = when (filter) {
-                UsageFilter.LOWEST_USAGE -> repository.getAllLowestUsageAfterFirewall()
-                UsageFilter.HIGHEST_USAGE -> repository.getAllHighestUsageAfterFirewall()
-                UsageFilter.ZERO_USAGE -> repository.getAllZeroUsageAfterFirewall()
-                UsageFilter.ALL -> repository.getAll()
+            try {
+                loadFirstPageInternal(showLoading = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _appListState.value = AppListState.ERROR
             }
-
-            sourceFlow
-                .catch { _appListState.value = AppListState.ERROR }
-                .collect { repositoryApps ->
-                    _appInfoList.value = convertToUiModels(repositoryApps)
-                    _appListState.value = AppListState.SUCCESS
-                }
         }
     }
-
-
     fun updateTotalInternetUsage(packageName: String) =
         viewModelScope.launch(Dispatchers.IO) {
             val totalInternetUsage = getAppNetworkUsage(getApplication(), packageName)
@@ -277,6 +381,16 @@ class AppListViewModel @Inject constructor(
 
             repository.updateAllAppsWifiState(enableWifiAccess)
             repository.updateAllAppsMobileDataState(enableMobileAccess)
+
+            // Reflect the new flags in the already-loaded pages at once;
+            // pages not loaded yet read them from the database when the
+            // user scrolls to them.
+            _appInfoList.value = _appInfoList.value.map { item ->
+                item.copy(
+                    wifiAllowed = enableWifiAccess,
+                    mobileDataAllowed = enableMobileAccess
+                )
+            }
 
             _updateNetworkState.value = UpdateNetworkState.SUCCESS
         }

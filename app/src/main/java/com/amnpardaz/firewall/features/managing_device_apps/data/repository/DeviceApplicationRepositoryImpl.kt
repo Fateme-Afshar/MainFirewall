@@ -33,6 +33,44 @@ class DeviceApplicationRepositoryImpl @Inject constructor(val appInformationDao:
         appInformationDao.getAllZeroUsageAfterFirewall()
             .map { entities -> entities.map { entity -> entity.toDomain() } }
 
+    override suspend fun getPageAll(
+        searchQuery: String,
+        limit: Int,
+        offset: Int
+    ): List<AppInformationModel> =
+        appInformationDao.getPageAll(searchQuery, limit, offset)
+            .map { it.toDomain() }
+
+    override suspend fun getPageHighestUsage(
+        searchQuery: String,
+        limit: Int,
+        offset: Int
+    ): List<AppInformationModel> =
+        appInformationDao.getPageHighestUsage(searchQuery, limit, offset)
+            .map { it.toDomain() }
+
+    override suspend fun getPageLowestUsage(
+        searchQuery: String,
+        limit: Int,
+        offset: Int
+    ): List<AppInformationModel> =
+        appInformationDao.getPageLowestUsage(searchQuery, limit, offset)
+            .map { it.toDomain() }
+
+    override suspend fun getPageZeroUsage(
+        searchQuery: String,
+        limit: Int,
+        offset: Int
+    ): List<AppInformationModel> =
+        appInformationDao.getPageZeroUsage(searchQuery, limit, offset)
+            .map { it.toDomain() }
+
+    override suspend fun getTotalCount(searchQuery: String): Int =
+        appInformationDao.getTotalCount(searchQuery)
+
+    override suspend fun getZeroUsageCount(searchQuery: String): Int =
+        appInformationDao.getZeroUsageCount(searchQuery)
+
     override suspend fun getTotalInternetUsage(packageName: String): Flow<Long> =
         appInformationDao.getTotalInternetUsage(packageName)
 
