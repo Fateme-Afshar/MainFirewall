@@ -63,6 +63,9 @@ public class ServiceSinkhole extends VpnService {
 
     protected native int[] jni_get_stats(long context);
 
+    // Addition in this app for live traffic polling (see netguard.c)
+    protected native long jni_get_traffic(long context);
+
     protected native void jni_done(long context);
 
     // Helper for Kotlin subclasses: Kotlin reports "Constructor of the

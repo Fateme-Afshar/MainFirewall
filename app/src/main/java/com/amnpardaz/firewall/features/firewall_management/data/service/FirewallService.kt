@@ -73,6 +73,11 @@ class FirewallVpnService : ServiceSinkhole() {
     private val allowedCount = AtomicLong(0)
     private val blockedCount = AtomicLong(0)
     private val totalBytes = AtomicLong(0)
+
+    // Native traffic total already reported before this VPN start;
+    // displayed traffic is jni_get_traffic() minus this baseline.
+    @Volatile
+    private var trafficBaseline: Long = 0
     private var vpnInterface: ParcelFileDescriptor? = null
 
     private var tunnelThread: Thread? = null
@@ -324,8 +329,6 @@ class FirewallVpnService : ServiceSinkhole() {
             return
         }
 
-        totalBytes.addAndGet(bytes)
-
         getApplicationPackages(usage.Uid).forEach { packageName ->
             pendingUsage
                 .getOrPut(packageName) { AtomicLong(0) }
@@ -507,6 +510,7 @@ class FirewallVpnService : ServiceSinkhole() {
 
         vpnInterface = tun
         resetTrafficStatistics()
+        trafficBaseline = if (jniContext != 0L) jni_get_traffic(jniContext) else 0
         startUsageUpdater()
         startNotificationUpdates()
 
@@ -622,6 +626,10 @@ class FirewallVpnService : ServiceSinkhole() {
         totalBytes.set(0)
     }
 
+    // analyzed/allowed/blocked count isAddressAllowed decisions (new
+    // sessions plus the native periodic session rechecks), not wire
+    // packets; Traffic is the live-polled forwarded TCP/UDP byte total
+    // since this VPN start (jni_get_traffic, NetGard accounting units).
     private fun getTrafficNotificationText(): String {
 
         val analyzed = analyzedCount.get()
@@ -630,9 +638,9 @@ class FirewallVpnService : ServiceSinkhole() {
         val bytes = totalBytes.get()
 
         return """
-            Analyzed: $analyzed packets
-            Allowed: $allowed packets
-            Blocked: $blocked packets
+            Analyzed: $analyzed checks
+            Allowed: $allowed checks
+            Blocked: $blocked checks
             Traffic: ${formatBytes(bytes)}
         """.trimIndent()
     }
@@ -658,6 +666,10 @@ class FirewallVpnService : ServiceSinkhole() {
         notificationJob = serviceScope.launch {
 
             while (isActive) {
+                if (jniContext != 0L) {
+                    val liveTraffic = jni_get_traffic(jniContext) - trafficBaseline
+                    totalBytes.set(liveTraffic.coerceAtLeast(0))
+                }
                 firewallTrafficObserver.lastTrafficValueSate.value = totalBytes.get()
 
                 val notification = NotificationCompat.Builder(

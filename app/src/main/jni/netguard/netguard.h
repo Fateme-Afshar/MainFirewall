@@ -81,6 +81,9 @@ struct context {
     int stopping;
     int sdk;
     struct ng_session *ng_session;
+    // Addition for live traffic polling in this app (not in NetGard):
+    // cumulative sent+received bytes already reported via account_usage.
+    uint64_t traffic;
 };
 
 struct arguments {
