@@ -69,6 +69,9 @@ class FirewallVpnService : ServiceSinkhole() {
         private const val IDLE_POLL_MS = 30_000L
         private const val IDLE_POLLS_BEFORE_BACKOFF = 2
         private const val NETWORK_STATE_MAX_AGE_MS = 2_000L
+        // A revoke delivered this close to our own establish() belongs to a session we replaced
+        // (VpnService.prepare() also dispatches one), not to the tunnel currently running.
+        private const val REVOKE_SETTLE_MS = 2_000L
         private val FILTER_PROTOCOLS = intArrayOf(1, 6, 17, 58)
     }
 
@@ -86,6 +89,10 @@ class FirewallVpnService : ServiceSinkhole() {
 
     @Volatile
     private var tunnelThread: Thread? = null
+
+    /** When the current session was established; 0 while no tunnel of ours exists. */
+    @Volatile
+    private var tunnelEstablishedAt = 0L
 
     private val tunnelStateLock = Any()
 
@@ -455,9 +462,28 @@ class FirewallVpnService : ServiceSinkhole() {
      * the screen kept showing the device as protected.
      */
     override fun onRevoke() {
-        Log.w(TAG, "VPN access revoked by the system")
+        val establishedAt = tunnelEstablishedAt
+        val age = SystemClock.elapsedRealtime() - establishedAt
+
+        if (establishedAt == 0L) {
+            // No tunnel of ours exists: stopping here would abort a start that is in progress.
+            Log.w(TAG, "Ignoring onRevoke: no VPN session of ours is established")
+            return
+        }
+        if (age < REVOKE_SETTLE_MS) {
+            Log.w(TAG, "Ignoring onRevoke ${age}ms after our own establish(): stale dispatch")
+            return
+        }
+
+        Log.w(TAG, "VPN access revoked by the system ${age}ms after establish()")
         serviceScope.launch {
             try {
+                if (tunnelEstablishedAt != establishedAt) {
+                    // A newer tunnel took over while this was queued; switching it off would turn
+                    // the toggle against itself, so leave the state alone.
+                    Log.w(TAG, "Ignoring stale revoke for session $establishedAt")
+                    return@launch
+                }
                 updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
             } catch (e: CancellationException) {
                 throw e
@@ -465,8 +491,10 @@ class FirewallVpnService : ServiceSinkhole() {
                 Log.w(TAG, "Failed to persist revoked state", e)
             }
         }
-        // After the write: super.onRevoke() calls stopSelf(), whose onDestroy cancels serviceScope.
-        super.onRevoke()
+        // Deliberately not calling super.onRevoke(): its only job is stopSelf(), and the firewall
+        // state collector in onCreate already performs the full stop (stopVpn, notification,
+        // stopForeground, stopSelf) as soon as the flag turns false. Stopping unconditionally here
+        // could kill a tunnel the user just started from the toggle.
     }
 
     override fun nativeExit(reason: String?) {
@@ -657,6 +685,7 @@ class FirewallVpnService : ServiceSinkhole() {
             }
             val context = jniContext
             vpnInterface = tun
+            tunnelEstablishedAt = SystemClock.elapsedRealtime()
             resetTrafficStatistics()
             trafficBaseline = jni_get_traffic(context)
             startMaintenanceLoop()
@@ -939,6 +968,7 @@ class FirewallVpnService : ServiceSinkhole() {
         }
 
         vpnInterface = null
+        tunnelEstablishedAt = 0L
 
         mapUidIPFilters = emptyMap()
     }
