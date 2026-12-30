@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
         val context = LocalContext.current
 
         val powerManager = remember {
-            context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            context.getSystemService(POWER_SERVICE) as PowerManager
         }
 
         var showDialog by remember {

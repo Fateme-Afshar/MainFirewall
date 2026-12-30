@@ -28,7 +28,7 @@ class SettingViewModel @Inject constructor(
     private val _ipListMutableState = MutableStateFlow(listOf<String>())
     val ipListState = _ipListMutableState.asStateFlow()
 
-    private val _networkTypeMutableState = MutableStateFlow(NetworkType.both)
+    private val _networkTypeMutableState = MutableStateFlow(NetworkType.BOTH)
     val networkTypeState = _networkTypeMutableState.asStateFlow()
 
     fun updateNetworkType(networkType: NetworkType) {

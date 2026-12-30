@@ -56,15 +56,15 @@ class ApplicationChangesReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         val currentNetworkType =
-                            getNetworkTypeUseCase.networkType().firstOrNull() ?: NetworkType.both
+                            getNetworkTypeUseCase.networkType().firstOrNull() ?: NetworkType.BOTH
                         val appLabel = packageManager.getApplicationLabel(appInfo).toString()
 
                         addNewDeviceApplicationUseCase.addNewDeviceApplication(
                             AppInformationModel(
                                 packageName = appInfo.packageName,
                                 totalInternetUsage = 0,
-                                mobileDataAllowed = currentNetworkType == NetworkType.mobileData || currentNetworkType == NetworkType.both,
-                                wifiAllowed = currentNetworkType == NetworkType.wifi || currentNetworkType == NetworkType.both,
+                                mobileDataAllowed = currentNetworkType == NetworkType.MOBILE_DATA || currentNetworkType == NetworkType.BOTH,
+                                wifiAllowed = currentNetworkType == NetworkType.WIFI || currentNetworkType == NetworkType.BOTH,
                                 internetUsageAfterFirewall = 0,
                                 appName = appLabel,
                                 uid = appInfo.uid

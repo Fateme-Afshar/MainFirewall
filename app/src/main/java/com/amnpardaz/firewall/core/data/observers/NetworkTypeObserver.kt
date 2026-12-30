@@ -8,7 +8,7 @@ import javax.inject.Singleton
 
 @Singleton
 class NetworkTypeObserver @Inject constructor(){
-    val networkTypeValueSate = MutableStateFlow(NetworkType.both)
+    val networkTypeValueSate = MutableStateFlow(NetworkType.BOTH)
 
     fun networkTypeValueSate(): Flow<NetworkType> = networkTypeValueSate
 }

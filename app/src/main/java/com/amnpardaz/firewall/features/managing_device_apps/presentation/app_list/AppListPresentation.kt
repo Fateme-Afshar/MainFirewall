@@ -103,9 +103,9 @@ fun AppList(
     }
 
     LaunchedEffect(networkType) {
-        enableAllAppsWifiAccess = networkType == NetworkType.wifi || networkType == NetworkType.both
+        enableAllAppsWifiAccess = networkType == NetworkType.WIFI || networkType == NetworkType.BOTH
         enableAllAppsMobileDataAccess =
-            networkType == NetworkType.mobileData || networkType == NetworkType.both
+            networkType == NetworkType.MOBILE_DATA || networkType == NetworkType.BOTH
     }
 
     val listState = rememberLazyListState()

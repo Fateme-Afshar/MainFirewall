@@ -1,5 +1,5 @@
 package com.amnpardaz.firewall.core.domain.model
 
 enum class NetworkType {
-    wifi,mobileData,both,none
+    WIFI,MOBILE_DATA,BOTH,NONE
 }
