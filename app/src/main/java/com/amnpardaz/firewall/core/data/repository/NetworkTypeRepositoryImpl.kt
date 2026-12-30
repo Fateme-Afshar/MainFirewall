@@ -25,7 +25,10 @@ class NetworkTypeRepositoryImpl @Inject constructor(private val dataStore: DataS
 
     override suspend fun get(): Flow<NetworkType> {
         return dataStore.data.map { preferences ->
-            preferences[DataStoreConstant.NETWORK_TYPE]?.toNetworkType() ?: NetworkType.both
+            val stored = preferences[DataStoreConstant.NETWORK_TYPE]
+                ?: return@map NetworkType.both
+            // A corrupted value must not crash the collector (the service reads this flow).
+            runCatching { stored.toNetworkType() }.getOrDefault(NetworkType.both)
         }
     }
 

@@ -55,8 +55,7 @@ fun getAppNetworkUsage(
         val manager =
             context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
 
-        var download = 0L
-        var upload = 0L
+        val buckets = mutableListOf<UsageBucket>()
 
         val mobileDataState = manager.queryDetailsForUid(
             ConnectivityManager.TYPE_MOBILE,
@@ -79,20 +78,18 @@ fun getAppNetworkUsage(
         mobileDataState.use { stats ->
             while (stats.hasNextBucket()) {
                 stats.getNextBucket(bucket)
-                download += bucket.rxBytes
-                upload += bucket.txBytes
+                buckets += UsageBucket(bucket.rxBytes, bucket.txBytes)
             }
         }
 
         wifiState.use { stats ->
             while (stats.hasNextBucket()) {
                 stats.getNextBucket(bucket)
-                download += bucket.rxBytes
-                upload += bucket.txBytes
+                buckets += UsageBucket(bucket.rxBytes, bucket.txBytes)
             }
         }
 
-        download + upload
+        UsageAggregator.sum(buckets)
     } catch (e: Exception) {
         0L
     }

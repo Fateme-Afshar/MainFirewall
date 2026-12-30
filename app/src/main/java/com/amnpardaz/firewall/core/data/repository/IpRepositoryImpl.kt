@@ -24,7 +24,10 @@ class IpRepositoryImpl @Inject constructor(private val dataStore: DataStore<Pref
 
     override suspend fun getList(): Flow<List<String>> {
         return dataStore.data.map { preferences ->
-            preferences[DataStoreConstant.IP_LIST]?.toStringList() ?: listOf()
+            val stored = preferences[DataStoreConstant.IP_LIST]
+                ?: return@map emptyList<String>()
+            // A corrupted value must not crash the collector (the service reads this flow).
+            runCatching { stored.toStringList() }.getOrDefault(emptyList())
         }
     }
 }
