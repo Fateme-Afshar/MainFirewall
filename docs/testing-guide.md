@@ -63,21 +63,33 @@ Build/debug یا release + commit:
 
 ## وضعیت تست خودکار
 
-تست‌های خودکار (unit برای فرمت حجم/IP/مصرف اپ/auto-start/تصمیم سرویس و instrumented برای پیجینگ DAO و ذخیره IP) نوشته شده‌اند؛ فهرست کامل و دستور اجرا در `docs/automated-tests.md`. مسیر JNI/TUN و چرخه `VpnService` هنوز دستی با `TC-DL-*`/`TC-IP-*`/`TC-TR-*` تست می‌شود.
+تست‌های خودکار در دو لایه نوشته شده‌اند؛ فهرست کامل کیس‌ها (`UT-*` و `IT-*`) و دستور اجرا در `docs/automated-tests.md`:
+
+- **Unit روی JVM (بدون دستگاه):** فرمت حجم، اعتبارسنجی IP، مصرف هر اپ، قفل autostart، تصمیم سرویس (`FirewallPolicy`)، `PendingUsageTracker`، `LiveTrafficCalculator`، جمع باکت‌های `NetworkStats` و وضعیت فایروال در DataStore.
+- **Instrumented (امولاتور/دستگاه):** پیجینگ و کوئری‌های آپدیت/حذف DAO، نگاشت مخزن Room، ذخیره لیست IP و نوع شبکه در DataStore، و ViewModelهای فایروال/تنظیمات/جزئیات اپ.
+
+مسیر JNI/TUN، `VpnService` واقعی، `AppListViewModel`، `ApplicationChangesReceiver` و `ServiceSinkhole` هنوز دستی با `TC-DL-*`/`TC-IP-*`/`TC-FW-*`/`TC-TR-*`/`TC-AL-*`/`TC-IU-*` تست می‌شوند.
 
 ```bash
 # همه تست‌های JVM (بدون دستگاه):
 ./gradlew testDebugUnitTest
 
-# فقط کیس‌های بخش «منطق خالص»:
+# فقط کیس‌های بخش «منطق خالص» (بخش اول):
 ./gradlew testDebugUnitTest \
   --tests "com.amnpardaz.firewall.core.data.extiontions.ByteFormatterTest" \
   --tests "com.amnpardaz.firewall.features.settings.presentation.IpValidationExtensionTest" \
   --tests "com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.UpdateDeviceApplicationUseCaseTest" \
   --tests "com.amnpardaz.firewall.features.firewall_management.presentation.AutoStartGateTest"
+
+# همه تست‌های ابزارداری (نیاز به امولاتور/دستگاه متصل):
+./gradlew connectedDebugAndroidTest
 ```
 
-نکته: اگر روی ماشین بیلد JDK/Android SDK نصب نیست، این تست‌ها اجرا نمی‌شوند و باید قبل از ریلیز روی محیط CI یا دستگاه توسعه یک‌بار اجرا شوند.
+نکته‌ها:
+
+- اگر روی ماشین بیلد JDK/Android SDK نصب نیست، این تست‌ها اجرا نمی‌شوند و باید قبل از ریلیز روی محیط CI یا دستگاه توسعه یک‌بار اجرا شوند.
+- تست‌های `IT-VM-*` به `Dispatchers.Main` نیاز دارند؛ روی JVM بدون `kotlinx-coroutines-test` معنا ندارند و عمداً instrumented نوشته شده‌اند.
+- `IT-VM-14/15` (جزئیات اپ) از یک پکیج عمداً ناموجود (`com.example.surely.not.installed`) استفاده می‌کنند؛ اگر روی دستگاه واقعی چیزی با این نام نصب نشود تست پایدار است.
 
 ## Release Gate
 

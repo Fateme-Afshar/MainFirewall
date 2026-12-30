@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.amnpardaz.firewall.core.data.dataStore.DataStoreConstant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -44,6 +45,32 @@ class IpRepositoryImplTest {
         repository.update(ips)
 
         assertEquals(ips, repository.getList().first())
+    }
+
+    @Test
+    fun corruptStoredJsonFallsBackToAnEmptyListInsteadOfCrashing() = runBlocking {
+        // The service collects this flow; a corrupted preference must not crash it.
+        val broken = object : DataStore<Preferences> {
+            private val state = MutableStateFlow<Preferences>(
+                emptyPreferences().toMutablePreferences().apply {
+                    this[DataStoreConstant.IP_LIST] = "{not-a-json"
+                },
+            )
+
+            override val data: Flow<Preferences> = state
+
+            override suspend fun updateData(
+                transform: suspend (t: Preferences) -> Preferences,
+            ): Preferences {
+                val updated = transform(state.value)
+                state.value = updated
+                return updated
+            }
+        }
+
+        val repository = IpRepositoryImpl(broken)
+
+        assertEquals(emptyList<String>(), repository.getList().first())
     }
 
     @Test
