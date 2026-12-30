@@ -47,6 +47,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.application
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amnpardaz.firewall.core.data.extiontions.ByteFormatter
 import com.amnpardaz.firewall.core.data.ui.components.UsageAccessDialog
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 
@@ -365,12 +366,4 @@ private fun PermissionItem(
     }
 }
 
-private fun formatInternetUsage(bytes: Long): String {
-    val kb = bytes / 1024.0
-
-    return when {
-        kb < 1024 -> "%.2f KB".format(kb)
-        kb < 1024 * 1024 -> "%.2f MB".format(kb / 1024)
-        else -> "%.2f GB".format(kb / (1024 * 1024))
-    }
-}
+private fun formatInternetUsage(bytes: Long): String = ByteFormatter.format(bytes)

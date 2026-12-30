@@ -55,7 +55,6 @@ import com.amnpardaz.firewall.features.managing_device_apps.data.mapper.toAppInf
 import com.amnpardaz.firewall.features.managing_device_apps.data.model.AppInformationUiModel
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list.components.ApplicationsHeader
 import com.amnpardaz.firewall.features.managing_device_apps.presentation.utils.UsageFilter
-import java.util.Locale
 
 @SuppressLint("ViewModelConstructorInComposable")
 @Composable
@@ -282,21 +281,6 @@ fun NetworkStatus(
             modifier = Modifier.size(22.dp)
         )
     }
-}
-
-fun formatBytes(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-
-    val units = listOf("KB", "MB", "GB", "TB")
-    var size = bytes.toDouble() / 1024
-    var index = 0
-
-    while (size >= 1024 && index < units.lastIndex) {
-        size /= 1024
-        index++
-    }
-
-    return String.format(Locale.US, "%.2f %s", size, units[index])
 }
 
 @Composable

@@ -28,7 +28,6 @@ import com.amnpardaz.firewall.features.firewall_management.domain.usecases.Updat
 import com.amnpardaz.firewall.features.managing_device_apps.domain.model.AppInformationModel
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.GetAllApplicationInformationListUseCase
 import com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.UpdateDeviceApplicationUseCase
-import com.amnpardaz.firewall.core.data.extiontions.formatBytes
 import dagger.hilt.android.AndroidEntryPoint
 import eu.faircode.netguard.Allowed
 import eu.faircode.netguard.Packet
@@ -64,8 +63,6 @@ class FirewallVpnService : ServiceSinkhole() {
         private const val CHANNEL_ID = "firewall_channel"
         private const val NOTIFICATION_ID = 1
         private const val TAG = "Firewall"
-        private const val BLOCK_ALL_IP = "0.0.0.0"
-        private const val FILTER_TTL_MS = 604_800_000L
         private const val ACTIVE_POLL_MS = 5_000L
         private const val IDLE_POLL_MS = 30_000L
         private const val IDLE_POLLS_BEFORE_BACKOFF = 2
@@ -73,7 +70,6 @@ class FirewallVpnService : ServiceSinkhole() {
         // A revoke delivered this close to our own establish() belongs to a session we replaced
         // (VpnService.prepare() also dispatches one), not to the tunnel currently running.
         private const val REVOKE_SETTLE_MS = 2_000L
-        private val FILTER_PROTOCOLS = intArrayOf(1, 6, 17, 58)
     }
 
     private val serviceScope =
@@ -191,8 +187,7 @@ class FirewallVpnService : ServiceSinkhole() {
     private var mapUidIPFilters: Map<IPKey, Map<InetAddress, IPRule>> =
         emptyMap()
 
-    private val pendingUsage =
-        ConcurrentHashMap<String, AtomicLong>()
+    private val pendingUsage = PendingUsageTracker()
 
     private val usageFlushMutex = Mutex()
 
@@ -226,8 +221,10 @@ class FirewallVpnService : ServiceSinkhole() {
                         return@collect
                     }
                     blockedIps = newBlockedIps
-                    blockAllDestinations = newBlockedIps.contains(BLOCK_ALL_IP)
-                    parsedBlockedIps = parseBlockedIps(newBlockedIps)
+                    blockAllDestinations = newBlockedIps.contains(FirewallPolicy.BLOCK_ALL_IP)
+                    parsedBlockedIps = FirewallPolicy.parseBlockedIps(newBlockedIps) { ip ->
+                        Log.w(TAG, "Ignoring invalid blocked IP: $ip")
+                    }
                     prepareUidIPFilters()
                 } catch (e: CancellationException) {
                     throw e
@@ -240,7 +237,7 @@ class FirewallVpnService : ServiceSinkhole() {
         serviceScope.launch {
             getAllApplicationInformationListUseCase.getAllApps().collect { appList ->
                 try {
-                    val fingerprint = appsFingerprint(appList)
+                    val fingerprint = FirewallPolicy.appsFingerprint(appList)
                     if (fingerprint == lastAppsFingerprint) {
                         return@collect
                     }
@@ -275,12 +272,6 @@ class FirewallVpnService : ServiceSinkhole() {
             }
         }
     }
-
-    private data class NetworkState(
-        val wifi: Boolean,
-        val metered: Boolean,
-        val connected: Boolean
-    )
 
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
     private fun getNetworkState(): NetworkState {
@@ -351,42 +342,6 @@ class FirewallVpnService : ServiceSinkhole() {
         }
     }
 
-    private fun appsFingerprint(apps: List<AppInformationModel>): Long {
-        var hash = apps.size.toLong()
-        for (app in apps) {
-            var h = app.uid.toLong()
-            h = h * 31 + app.packageName.hashCode()
-            h = h * 31 + if (app.wifiAllowed) 1 else 0
-            h = h * 31 + if (app.mobileDataAllowed) 1 else 0
-            hash = hash * 31 + h
-        }
-        return hash
-    }
-
-    private fun isAppAllowedOnCurrentNetwork(
-        app: AppInformationModel, state: NetworkState
-    ): Boolean {
-        if (!state.connected) {
-            return false
-        }
-
-        return if (state.metered) app.mobileDataAllowed else app.wifiAllowed
-    }
-    private fun parseBlockedIps(ips: Set<String>): Map<String, InetAddress> {
-        val parsed = HashMap<String, InetAddress>(ips.size)
-        for (ip in ips) {
-            if (ip == BLOCK_ALL_IP) {
-                continue
-            }
-            try {
-                parsed[ip] = InetAddress.getByName(ip)
-            } catch (e: Exception) {
-                Log.w(TAG, "Ignoring invalid blocked IP: $ip", e)
-            }
-        }
-        return parsed
-    }
-
     private fun prepareUidIPFilters() {
         val addresses = parsedBlockedIps.values
         val uids = mutableSetOf<Int>()
@@ -413,10 +368,10 @@ class FirewallVpnService : ServiceSinkhole() {
             val version = if (address is Inet4Address) 4 else 6
 
             for (uid in uids) {
-                for (protocol in FILTER_PROTOCOLS) {
+                for (protocol in FirewallPolicy.FILTER_PROTOCOLS) {
                     val key = IPKey(version, protocol, 0, uid)
                     newFilters.getOrPut(key) { mutableMapOf() }[address] =
-                        IPRule(key, address.toString(), true, time, FILTER_TTL_MS)
+                        IPRule(key, address.toString(), true, time, FirewallPolicy.FILTER_TTL_MS)
                 }
             }
         }
@@ -428,8 +383,18 @@ class FirewallVpnService : ServiceSinkhole() {
         analyzedCount.incrementAndGet()
 
         val allowed = try {
-            checkPacketAllowed(
-                packet.version, packet.protocol, packet.dport, packet.daddr, packet.uid
+            FirewallPolicy.checkPacketAllowed(
+                ownUid = Process.myUid(),
+                version = packet.version,
+                protocol = packet.protocol,
+                dport = packet.dport,
+                daddr = packet.daddr,
+                uid = packet.uid,
+                appSettingsByUid = appSettingsByUid,
+                resolveAppByUid = ::resolveAppByUid,
+                blockAllDestinations = blockAllDestinations,
+                ipFilters = mapUidIPFilters,
+                currentNetworkState = ::currentNetworkState
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to evaluate packet", e)
@@ -448,18 +413,12 @@ class FirewallVpnService : ServiceSinkhole() {
 
     override fun accountUsage(usage: Usage) {
         try {
-            val bytes = usage.Sent + usage.Received
-            if (bytes <= 0 || usage.Uid <= 0) {
-                return
-            }
-
-            val packages = packagesByUid.computeIfAbsent(usage.Uid) { uid ->
-                getApplicationPackages(uid)
-            }
-            packages.forEach { packageName ->
-                pendingUsage
-                    .computeIfAbsent(packageName) { AtomicLong(0) }
-                    .addAndGet(bytes)
+            pendingUsage.record(
+                sent = usage.Sent,
+                received = usage.Received,
+                uid = usage.Uid
+            ) { uid ->
+                packagesByUid.computeIfAbsent(uid) { getApplicationPackages(it) }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to account usage", e)
@@ -476,19 +435,15 @@ class FirewallVpnService : ServiceSinkhole() {
      */
     override fun onRevoke() {
         val establishedAt = tunnelEstablishedAt
-        val age = SystemClock.elapsedRealtime() - establishedAt
+        val now = SystemClock.elapsedRealtime()
 
-        if (establishedAt == 0L) {
-            // No tunnel of ours exists: stopping here would abort a start that is in progress.
-            Log.w(TAG, "Ignoring onRevoke: no VPN session of ours is established")
-            return
-        }
-        if (age < REVOKE_SETTLE_MS) {
-            Log.w(TAG, "Ignoring onRevoke ${age}ms after our own establish(): stale dispatch")
+        if (FirewallPolicy.shouldIgnoreRevoke(establishedAt, now, REVOKE_SETTLE_MS)) {
+            // No tunnel of ours exists, or this is a stale dispatch from our own establish().
+            Log.w(TAG, "Ignoring onRevoke ${now - establishedAt}ms after establish()")
             return
         }
 
-        Log.w(TAG, "VPN access revoked by the system ${age}ms after establish()")
+        Log.w(TAG, "VPN access revoked by the system ${now - establishedAt}ms after establish()")
         serviceScope.launch {
             try {
                 if (tunnelEstablishedAt != establishedAt) {
@@ -548,114 +503,6 @@ class FirewallVpnService : ServiceSinkhole() {
         }
         val packages = packagesByUid.computeIfAbsent(uid) { getApplicationPackages(it) }
         return packages.firstNotNullOfOrNull { appSettingsByPackage[it] }
-    }
-
-    private fun checkPacketAllowed(
-        version: Int, protocol: Int, dport: Int, daddr: String, uid: Int
-    ): Boolean {
-        if (uid == Process.myUid()) {
-            return true
-        }
-
-        val app = appSettingsByUid[uid] ?: resolveAppByUid(uid)
-
-        if (uid < 2000 && app == null) {
-            return true
-        }
-
-        if (blockAllDestinations) {
-            return false
-        }
-
-        val destinationAddress = try {
-            InetAddress.getByName(daddr)
-        } catch (_: Exception) {
-            null
-        }
-
-        if (destinationAddress != null) {
-            val filters = mapUidIPFilters
-            val ipRule = filters[IPKey(version, protocol, dport, uid)]
-                ?.get(destinationAddress)
-                ?: if (dport != 0) {
-                    filters[IPKey(version, protocol, 0, uid)]?.get(destinationAddress)
-                } else {
-                    null
-                }
-            if (ipRule != null && !ipRule.isExpired()) {
-                return !ipRule.isBlocked()
-            }
-        }
-
-        if (app == null) {
-            return false
-        }
-
-        return isAppAllowedOnCurrentNetwork(app, currentNetworkState())
-    }
-
-    private class IPKey(
-        val version: Int,
-        val protocol: Int,
-        dportParam: Int,
-        val uid: Int
-    ) {
-        val dport: Int = if (protocol == 6 || protocol == 17) dportParam else 0
-
-        override fun equals(other: Any?): Boolean {
-            if (other !is IPKey) {
-                return false
-            }
-            return version == other.version &&
-                    protocol == other.protocol &&
-                    dport == other.dport &&
-                    uid == other.uid
-        }
-
-        override fun hashCode(): Int {
-            return ((version.toLong() shl 40) or
-                    (protocol.toLong() shl 32) or
-                    (dport.toLong() shl 16) or
-                    uid.toLong()).toInt()
-        }
-
-        override fun toString(): String {
-            return "v$version p$protocol port=$dport uid=$uid"
-        }
-    }
-
-    private class IPRule(
-        private val key: IPKey,
-        private val name: String,
-        private val block: Boolean,
-        private var time: Long,
-        private var ttl: Long
-    ) {
-        fun isBlocked(): Boolean {
-            return block
-        }
-
-        fun isExpired(): Boolean {
-            return System.currentTimeMillis() > (time + ttl * 2)
-        }
-
-        fun updateExpires(time: Long, ttl: Long) {
-            this.time = time
-            this.ttl = ttl
-        }
-
-        override fun equals(other: Any?): Boolean {
-            if (other !is IPRule) {
-                return false
-            }
-            return block == other.block &&
-                    time == other.time &&
-                    ttl == other.ttl
-        }
-
-        override fun toString(): String {
-            return "$key $name"
-        }
     }
 
     private fun startVpn() {
@@ -852,28 +699,23 @@ class FirewallVpnService : ServiceSinkhole() {
                 return@withLock
             }
 
-            for ((packageName, counter) in pendingUsage) {
-                val bytes = counter.get()
-                if (bytes <= 0) {
-                    continue
-                }
+            pendingUsage.drain { packageName, bytes ->
                 try {
                     updateDeviceApplicationUseCase.updateInternetUsageAfterFirewall(
                         packageName,
                         bytes
                     )
-                    counter.addAndGet(-bytes)
-                    if (counter.get() == 0L) {
-                        pendingUsage.remove(packageName, counter)
-                    }
+                    true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Usage flush failed for $packageName", e)
+                    false
                 }
             }
         }
     }
+
     private fun pollLiveTraffic(): Long {
         synchronized(jniLock) {
             val context = jniContext
@@ -915,14 +757,13 @@ class FirewallVpnService : ServiceSinkhole() {
         totalBytes.set(0)
     }
 
-    private fun buildTrafficNotificationText(bytes: Long): String {
-        return """
-            Analyzed: ${analyzedCount.get()} checks
-            Allowed: ${allowedCount.get()} checks
-            Blocked: ${blockedCount.get()} checks
-            Traffic: ${bytes.formatBytes()}
-        """.trimIndent()
-    }
+    private fun buildTrafficNotificationText(bytes: Long): String =
+        FirewallPolicy.buildTrafficNotificationText(
+            analyzed = analyzedCount.get(),
+            allowed = allowedCount.get(),
+            blocked = blockedCount.get(),
+            bytes = bytes
+        )
 
     private fun getApplicationPackages(uid: Int): List<String> {
         if (uid == -1) {

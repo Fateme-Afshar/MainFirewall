@@ -9,10 +9,15 @@ import javax.inject.Singleton
 class UpdateDeviceApplicationUseCase @Inject constructor(private val repository: DeviceApplicationRepository) {
 
     suspend fun updateInternetUsageAfterFirewall(packageName: String, trafficSize: Long) {
+        if (trafficSize <= 0L) {
+            return
+        }
         repository.get(packageName).firstOrNull()?.let { appInformationModel ->
-            val trafficNewValue = appInformationModel.internetUsageAfterFirewall
-            repository.updateInternetUsageAfterFirewall(packageName, trafficNewValue + trafficSize)
+            val current = appInformationModel.internetUsageAfterFirewall.coerceAtLeast(0L)
+            val sum = current + trafficSize
+            // Saturate instead of wrapping to a negative Long on overflow.
+            val updated = if (sum < 0L) Long.MAX_VALUE else sum
+            repository.updateInternetUsageAfterFirewall(packageName, updated)
         }
     }
-
 }

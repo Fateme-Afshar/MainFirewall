@@ -1,6 +1,7 @@
 # راهنمای تست MainFirewall
 
 کیس‌های اجرایی: `docs/test-cases.md`
+کیس‌های سرویس و رگرسیون ترافیک: `docs/service-test-cases.md`
 
 ## قبل از تست
 
@@ -62,7 +63,21 @@ Build/debug یا release + commit:
 
 ## وضعیت تست خودکار
 
-تست‌های خودکار (unit برای IP/مپر/کانورتور و instrumented برای پیجینگ DAO و ذخیره IP) نوشته شده‌اند؛ فهرست و دستور اجرا در `docs/automated-tests.md`. تصمیم سرویس و JNI هنوز دستی با `TC-DL-*`/`TC-IP-*` تست می‌شود.
+تست‌های خودکار (unit برای فرمت حجم/IP/مصرف اپ/auto-start/تصمیم سرویس و instrumented برای پیجینگ DAO و ذخیره IP) نوشته شده‌اند؛ فهرست کامل و دستور اجرا در `docs/automated-tests.md`. مسیر JNI/TUN و چرخه `VpnService` هنوز دستی با `TC-DL-*`/`TC-IP-*`/`TC-TR-*` تست می‌شود.
+
+```bash
+# همه تست‌های JVM (بدون دستگاه):
+./gradlew testDebugUnitTest
+
+# فقط کیس‌های بخش «منطق خالص»:
+./gradlew testDebugUnitTest \
+  --tests "com.amnpardaz.firewall.core.data.extiontions.ByteFormatterTest" \
+  --tests "com.amnpardaz.firewall.features.settings.presentation.IpValidationExtensionTest" \
+  --tests "com.amnpardaz.firewall.features.managing_device_apps.domain.usecase.UpdateDeviceApplicationUseCaseTest" \
+  --tests "com.amnpardaz.firewall.features.firewall_management.presentation.AutoStartGateTest"
+```
+
+نکته: اگر روی ماشین بیلد JDK/Android SDK نصب نیست، این تست‌ها اجرا نمی‌شوند و باید قبل از ریلیز روی محیط CI یا دستگاه توسعه یک‌بار اجرا شوند.
 
 ## Release Gate
 
