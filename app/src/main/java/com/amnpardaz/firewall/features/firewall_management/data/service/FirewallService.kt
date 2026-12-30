@@ -639,11 +639,6 @@ class FirewallVpnService : ServiceSinkhole() {
             return System.currentTimeMillis() > (time + ttl * 2)
         }
 
-        fun updateExpires(time: Long, ttl: Long) {
-            this.time = time
-            this.ttl = ttl
-        }
-
         override fun equals(other: Any?): Boolean {
             if (other !is IPRule) {
                 return false

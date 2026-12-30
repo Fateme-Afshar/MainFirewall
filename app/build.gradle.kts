@@ -88,7 +88,6 @@ dependencies {
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.compose.runtime.saveable)
     implementation(libs.androidx.compose.ui.text)
-    implementation(libs.androidx.material3)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
 
@@ -96,7 +95,7 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.lottie.compose)
     implementation(libs.androidx.compose.material.icons.extended)
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+    implementation(libs.compose.hilt.navigation)
     implementation(libs.androidx.datastore.preferences.core)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.compose.navigation)

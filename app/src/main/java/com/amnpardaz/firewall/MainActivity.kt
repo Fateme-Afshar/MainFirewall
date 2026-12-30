@@ -3,7 +3,6 @@ package com.amnpardaz.firewall
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -54,11 +53,8 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.RequestPermission()
         ) { isGranted ->
 
-            if (isGranted) {
-                // startFirewallService()
-            } else {
+            if (!isGranted) {
                 mainViewModel.setShowPermissionRationale(true)
-
             }
         }
 
@@ -115,11 +111,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onDestroy() {
-        //stopFirewall(this )
-        super.onDestroy()
     }
 
     @SuppressLint("BatteryLife")
