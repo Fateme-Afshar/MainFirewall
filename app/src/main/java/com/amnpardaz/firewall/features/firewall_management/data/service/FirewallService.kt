@@ -198,12 +198,24 @@ class FirewallVpnService : ServiceSinkhole() {
         super.onCreate()
         if (!isNativeLoaded()) {
             Log.e(TAG, "Native engine unavailable; stopping service")
+            // startFireWall() used startForegroundService(), so the service still owes the system a
+            // startForeground() call even though it is giving up. Returning without it crashes the
+            // whole app a few seconds later with RemoteServiceException.
+            try {
+                startNotification()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error starting foreground notification", e)
+            }
             stopSelf()
             return
         }
         createJniContext()
         registerNetworkStateCallback()
-        startNotification()
+        try {
+            startNotification()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error starting foreground notification", e)
+        }
         serviceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
                 try {
@@ -916,6 +928,15 @@ class FirewallVpnService : ServiceSinkhole() {
         startId: Int
     ): Int {
 
+        // Answer every start - including the Stop action - with the promised startForeground()
+        // before anything can stop the service again; otherwise a fast ON/OFF leaves the
+        // startForegroundService() obligation unsatisfied and the system throws RemoteServiceException.
+        try {
+            startNotification()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error starting foreground notification", e)
+        }
+
         if (intent?.action == ACTION_STOP_VPN) {
             serviceScope.launch {
                 try {
@@ -931,13 +952,6 @@ class FirewallVpnService : ServiceSinkhole() {
             }
             return START_NOT_STICKY
         }
-
-        try {
-            startNotification()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error starting foreground notification", e)
-        }
-
 
         return START_NOT_STICKY
     }
