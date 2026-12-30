@@ -121,8 +121,14 @@ Java_eu_faircode_netguard_ServiceSinkhole_jni_1init(
     *socks5_password = 0;
     pcap_file = NULL;
 
-    if (pthread_mutex_init(&ctx->lock, NULL))
+    // Recursive because account_usage can be called both from the session-check loop
+    // (which already holds ctx->lock) and from other paths.
+    pthread_mutexattr_t lock_attr;
+    pthread_mutexattr_init(&lock_attr);
+    pthread_mutexattr_settype(&lock_attr, PTHREAD_MUTEX_RECURSIVE);
+    if (pthread_mutex_init(&ctx->lock, &lock_attr))
         log_android(ANDROID_LOG_ERROR, "pthread_mutex_init failed");
+    pthread_mutexattr_destroy(&lock_attr);
 
     // Create signal pipe
     if (pipe(ctx->pipefds))
@@ -266,7 +272,9 @@ Java_eu_faircode_netguard_ServiceSinkhole_jni_1get_1traffic(
 
     struct ng_session *s = ctx->ng_session;
     while (s != NULL) {
-        if (s->protocol == IPPROTO_UDP)
+        // Blocked UDP sessions never carry traffic; skip them explicitly so their
+        // counters can never leak into the reported live traffic.
+        if (s->protocol == IPPROTO_UDP && s->udp.state != UDP_BLOCKED)
             traffic += s->udp.sent + s->udp.received;
         else if (s->protocol == IPPROTO_TCP)
             traffic += s->tcp.sent + s->tcp.received;
@@ -956,7 +964,13 @@ jfieldID fidUsageReceived = NULL;
 
 void account_usage(const struct arguments *args, jint version, jint protocol,
                    const char *daddr, jint dport, jint uid, jlong sent, jlong received) {
-    args->ctx->traffic += (uint64_t) (sent + received);
+    if (pthread_mutex_lock(&args->ctx->lock))
+        log_android(ANDROID_LOG_ERROR, "pthread_mutex_lock failed");
+    // Add as unsigned to avoid signed overflow when converting session counters.
+    if (sent >= 0 && received >= 0)
+        args->ctx->traffic += (uint64_t) sent + (uint64_t) received;
+    if (pthread_mutex_unlock(&args->ctx->lock))
+        log_android(ANDROID_LOG_ERROR, "pthread_mutex_unlock failed");
 #ifdef PROFILE_JNI
     float mselapsed;
     struct timeval start, end;

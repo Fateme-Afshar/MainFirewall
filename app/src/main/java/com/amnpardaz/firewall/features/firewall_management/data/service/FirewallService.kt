@@ -878,8 +878,11 @@ class FirewallVpnService : ServiceSinkhole() {
         synchronized(jniLock) {
             val context = jniContext
             if (context != 0L) {
-                val liveTraffic = jni_get_traffic(context) - trafficBaseline
-                totalBytes.set(liveTraffic.coerceAtLeast(0))
+                val liveTraffic = LiveTrafficCalculator.liveTraffic(
+                    currentCounter = jni_get_traffic(context),
+                    baseline = trafficBaseline
+                )
+                totalBytes.set(liveTraffic)
             }
         }
         return totalBytes.get()
@@ -1000,6 +1003,9 @@ class FirewallVpnService : ServiceSinkhole() {
 
         vpnInterface = null
         tunnelEstablishedAt = 0L
+        trafficBaseline = 0L
+        totalBytes.set(0L)
+        firewallTrafficObserver.lastTrafficValueSate.value = 0L
 
         mapUidIPFilters = emptyMap()
     }

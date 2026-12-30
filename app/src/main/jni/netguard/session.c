@@ -20,6 +20,9 @@
 #include "netguard.h"
 
 void clear(struct context *ctx) {
+    if (pthread_mutex_lock(&ctx->lock))
+        log_android(ANDROID_LOG_ERROR, "pthread_mutex_lock failed");
+
     struct ng_session *s = ctx->ng_session;
     while (s != NULL) {
         if (s->socket >= 0 && close(s->socket))
@@ -32,6 +35,9 @@ void clear(struct context *ctx) {
         ng_free(p, __FILE__, __LINE__);
     }
     ctx->ng_session = NULL;
+
+    if (pthread_mutex_unlock(&ctx->lock))
+        log_android(ANDROID_LOG_ERROR, "pthread_mutex_unlock failed");
 }
 
 void *handle_events(void *a) {
@@ -119,6 +125,12 @@ void *handle_events(void *a) {
         if (ms - last_check > EPOLL_MIN_CHECK) {
             last_check = ms;
 
+            // Protect session traversal/cleanup against jni_get_traffic() running on
+            // the maintenance thread (otherwise it can read freed sessions and report
+            // bogus multi-gigabyte traffic).
+            if (pthread_mutex_lock(&args->ctx->lock))
+                log_android(ANDROID_LOG_ERROR, "pthread_mutex_lock failed");
+
             time_t now = time(NULL);
             struct ng_session *sl = NULL;
             s = args->ctx->ng_session;
@@ -166,6 +178,9 @@ void *handle_events(void *a) {
                     s = s->next;
                 }
             }
+
+            if (pthread_mutex_unlock(&args->ctx->lock))
+                log_android(ANDROID_LOG_ERROR, "pthread_mutex_unlock failed");
         } else {
             recheck = 1;
             log_android(ANDROID_LOG_DEBUG, "Skipped session checks");

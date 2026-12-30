@@ -185,7 +185,7 @@ jboolean handle_icmp(const struct arguments *args,
         log_android(ANDROID_LOG_INFO, "ICMP new session from %s to %s", source, dest);
 
         // Register session
-        struct ng_session *s = ng_malloc(sizeof(struct ng_session), "icmp session");
+        struct ng_session *s = ng_calloc(1, sizeof(struct ng_session), "icmp session");
         s->protocol = (uint8_t) (version == 4 ? IPPROTO_ICMP : IPPROTO_ICMPV6);
 
         s->icmp.time = time(NULL);

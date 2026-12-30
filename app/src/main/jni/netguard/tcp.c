@@ -723,7 +723,7 @@ jboolean handle_tcp(const struct arguments *args,
                         packet, mss, ws, ntohs(tcphdr->window) << ws);
 
             // Register session
-            struct ng_session *s = ng_malloc(sizeof(struct ng_session), "tcp session");
+            struct ng_session *s = ng_calloc(1, sizeof(struct ng_session), "tcp session");
             s->protocol = IPPROTO_TCP;
 
             s->tcp.time = time(NULL);

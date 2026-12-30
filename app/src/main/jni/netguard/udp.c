@@ -196,12 +196,16 @@ void block_udp(const struct arguments *args,
                 source, ntohs(udphdr->source), dest, ntohs(udphdr->dest));
 
     // Register session
-    struct ng_session *s = ng_malloc(sizeof(struct ng_session), "udp session block");
+    // Use calloc so traffic counters (and all other fields) are always initialized:
+    // jni_get_traffic() sums sent/received of every UDP session, including blocked ones.
+    struct ng_session *s = ng_calloc(1, sizeof(struct ng_session), "udp session block");
     s->protocol = IPPROTO_UDP;
 
     s->udp.time = time(NULL);
     s->udp.uid = uid;
     s->udp.version = version;
+    s->udp.sent = 0;
+    s->udp.received = 0;
 
     if (version == 4) {
         s->udp.saddr.ip4 = (__be32) ip4->saddr;
@@ -267,7 +271,7 @@ jboolean handle_udp(const struct arguments *args,
                     source, ntohs(udphdr->source), dest, ntohs(udphdr->dest));
 
         // Register session
-        struct ng_session *s = ng_malloc(sizeof(struct ng_session), "udp session");
+        struct ng_session *s = ng_calloc(1, sizeof(struct ng_session), "udp session");
         s->protocol = IPPROTO_UDP;
 
         s->udp.time = time(NULL);
