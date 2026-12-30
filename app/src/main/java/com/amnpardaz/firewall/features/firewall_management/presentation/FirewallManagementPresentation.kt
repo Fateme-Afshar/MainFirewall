@@ -282,7 +282,6 @@ fun stopFirewall(context: Context) {
         action = FirewallVpnService.ACTION_STOP_VPN
     }
     context.startService(intent)
-    context.stopService(Intent(context, FirewallVpnService::class.java))
 }
 
 

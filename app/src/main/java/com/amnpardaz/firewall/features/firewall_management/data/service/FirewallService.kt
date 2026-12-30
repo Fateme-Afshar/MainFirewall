@@ -198,7 +198,11 @@ class FirewallVpnService : ServiceSinkhole() {
         }
         createJniContext()
         registerNetworkStateCallback()
-        startNotification()
+        try {
+            startNotification()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error starting foreground notification", e)
+        }
         serviceScope.launch {
             ipListUseCase.ipList().collect { ipList ->
                 try {
@@ -247,7 +251,6 @@ class FirewallVpnService : ServiceSinkhole() {
                         stopVpn()
                         stopNotification()
                         stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -889,7 +892,6 @@ class FirewallVpnService : ServiceSinkhole() {
                 stopVpn()
                 stopNotification()
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
             }
             return START_NOT_STICKY
         }
