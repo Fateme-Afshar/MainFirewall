@@ -25,7 +25,7 @@ class NetworkTypeRepositoryImpl @Inject constructor(private val dataStore: DataS
 
     override suspend fun get(): Flow<NetworkType> {
         return dataStore.data.map { preferences ->
-            preferences[DataStoreConstant.NETWORK_TYPE]?.toNetworkType() ?: NetworkType.BOTH
+            preferences[DataStoreConstant.NETWORK_TYPE]?.toNetworkType() ?: NetworkType.both
         }
     }
 

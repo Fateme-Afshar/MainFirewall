@@ -1,10 +1,17 @@
 package com.amnpardaz.firewall.features.managing_device_apps.presentation.app_list
 
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import android.app.Application
+import android.app.usage.NetworkStats
+import android.app.usage.NetworkStatsManager
+import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.net.ConnectivityManager
+import android.os.Process
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amnpardaz.firewall.core.data.observers.NetworkTypeObserver
@@ -29,6 +36,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,7 +61,7 @@ class AppListViewModel @Inject constructor(
 
     private val _updateNetworkState = MutableStateFlow(UpdateNetworkState.INITIAL)
     val updateNetworkState: StateFlow<UpdateNetworkState> = _updateNetworkState.asStateFlow()
-    private val _networkTypeMutableState = MutableStateFlow(NetworkType.BOTH)
+    private val _networkTypeMutableState = MutableStateFlow(NetworkType.both)
     val networkTypeState = _networkTypeMutableState.asStateFlow()
     private val iconCache = ConcurrentHashMap<String, Drawable>()
     private var isJobRunning = false
@@ -400,14 +408,14 @@ class AppListViewModel @Inject constructor(
     ): NetworkType {
 
         if (enableMobileAccess && enableWifiAccess)
-            return NetworkType.BOTH
+            return NetworkType.both
 
         if (!enableMobileAccess && !enableWifiAccess)
-            return NetworkType.NONE
+            return NetworkType.none
 
-        if (enableWifiAccess) return NetworkType.WIFI
+        if (enableWifiAccess) return NetworkType.wifi
 
-        return NetworkType.MOBILE_DATA
+        return NetworkType.mobileData
 
     }
 

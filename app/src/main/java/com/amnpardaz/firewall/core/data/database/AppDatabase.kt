@@ -12,7 +12,7 @@ import com.amnpardaz.firewall.features.managing_device_apps.data.database.entity
     entities = [
         AppInformationEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters()
