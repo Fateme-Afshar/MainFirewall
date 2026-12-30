@@ -84,6 +84,7 @@ TUN ──> libnetguard (C, epoll)
 | `startMaintenanceLoop()` | حلقه تطبیقی: poll ترافیک + فلش مصرف + آپدیت اعلان؛ ۵ ثانیه وقتی فعال است، ۳۰ ثانیه در بیکاری |
 | `pollLiveTraffic()` | `jni_get_traffic(ctx) - trafficBaseline`؛ یعنی ترافیک زنده همین سشن |
 | `nativeExit(reason)` | وقتی انجین نیتیو خودش خارج شد، وضعیت ذخیره‌شده را خاموش می‌کند تا UI دروغ نگوید روشن است |
+| `onRevoke()` | اندروید فقط یک VPN هم‌زمان دارد: وقتی اپ دیگری VPN وصل می‌کند یا کاربر از پنل سیستم قطع می‌کند، اینترفیس ما غیرفعال می‌شود **ولی fd بسته نمی‌شود**؛ پس هیچ خطایی به نیتیو نمی‌رسد و `nativeExit` صدا زده نمی‌شود. این کال‌بک تنها خبرِ رسیدن ماست ← `updateLastFirewallConnectionState(false)` (قبلاً فقط `stopSelf()` پیش‌فرض اجرا می‌شد و فلگ روی true می‌ماند، پس صفحه «protected» را نشان می‌داد) |
 | `onStartCommand()` | اکشن Stop اعلان (`ACTION_STOP_VPN`) را می‌گیرد، وضعیت را خاموش persist می‌کند و سرویس را می‌بندد |
 
 ### لایه نیتیو و Java

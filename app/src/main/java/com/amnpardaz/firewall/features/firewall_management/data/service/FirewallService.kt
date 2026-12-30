@@ -446,6 +446,29 @@ class FirewallVpnService : ServiceSinkhole() {
         }
     }
 
+    /**
+     * Android keeps a single VPN session: when another app connects its VPN, or the user disconnects
+     * ours from the system panel, the framework deactivates our interface and calls this. It does NOT
+     * close our tun descriptor, so no read error ever reaches the native loop and `nativeExit` is
+     * never called - this callback is the only notice we get. The default implementation just calls
+     * stopSelf(), which used to leave isFirewallOn persisted as true while nothing was running, so
+     * the screen kept showing the device as protected.
+     */
+    override fun onRevoke() {
+        Log.w(TAG, "VPN access revoked by the system")
+        serviceScope.launch {
+            try {
+                updateLastFirewallConnectionStateUseCase.updateLastFirewallConnectionState(false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist revoked state", e)
+            }
+        }
+        // After the write: super.onRevoke() calls stopSelf(), whose onDestroy cancels serviceScope.
+        super.onRevoke()
+    }
+
     override fun nativeExit(reason: String?) {
         Log.w(TAG, "Native exit reason=$reason")
         serviceScope.launch {
