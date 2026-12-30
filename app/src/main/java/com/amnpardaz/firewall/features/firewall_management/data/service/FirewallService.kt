@@ -42,6 +42,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -88,6 +89,7 @@ class FirewallVpnService : ServiceSinkhole() {
     private var tunnelThread: Thread? = null
 
     private val tunnelStateLock = Any()
+    private val tunnelLifecycleLock = Any()
 
     private var maintenanceJob: Job? = null
 
@@ -236,7 +238,7 @@ class FirewallVpnService : ServiceSinkhole() {
         }
 
         serviceScope.launch {
-            lastFirewallConnectionStateUseCase.isFirewallConnected().collect { isConnected ->
+            lastFirewallConnectionStateUseCase.isFirewallConnected().distinctUntilChanged().collect { isConnected ->
                 try {
                     if (isConnected) {
                         startNotification()
@@ -595,10 +597,17 @@ class FirewallVpnService : ServiceSinkhole() {
     }
 
     private fun startVpn() {
+        synchronized(tunnelLifecycleLock) {
+            startVpnLocked()
+        }
+    }
+
+    private fun startVpnLocked() {
         if (!isNativeLoaded() || jniContext == 0L) {
             return
         }
-        if (tunnelThread != null) {
+        val alreadyRunning = synchronized(tunnelStateLock) { tunnelThread != null }
+        if (alreadyRunning) {
             return
         }
 
@@ -643,9 +652,14 @@ class FirewallVpnService : ServiceSinkhole() {
             Log.i(TAG, "Starting tunnel thread context=$context")
             jni_start(context, Log.WARN)
 
+            val tunFd = tun.fd
             val thread = Thread {
                 Log.i(TAG, "Running tunnel context=$context")
-                jni_run(context, tun.fd, false, 3)
+                try {
+                    jni_run(context, tunFd, false, 3)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Tunnel thread failed", e)
+                }
                 Log.i(TAG, "Tunnel exited")
                 synchronized(tunnelStateLock) {
                     if (tunnelThread === Thread.currentThread()) {
@@ -891,7 +905,12 @@ class FirewallVpnService : ServiceSinkhole() {
     }
 
     private fun stopVpn() {
+        synchronized(tunnelLifecycleLock) {
+            stopVpnLocked()
+        }
+    }
 
+    private fun stopVpnLocked() {
         Log.d(TAG, "Stopping VPN...")
 
         maintenanceJob?.cancel()
@@ -928,12 +947,11 @@ class FirewallVpnService : ServiceSinkhole() {
     }
 
     override fun onDestroy() {
-
         unregisterNetworkStateCallback()
+        serviceScope.cancel()
         stopVpn()
         destroyJniContext()
         stopNotification()
-        serviceScope.cancel()
         super.onDestroy()
     }
 
